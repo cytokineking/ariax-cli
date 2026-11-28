@@ -74,9 +74,10 @@ See the [affinity reference](../../references/boltz2-affinity.md) for a full com
 
 ## Generated MSAs and pairing
 
-For generated MSAs, omit `msa` in the input and pass `--use_msa_server
---msa_server_url URL`. This transmits the sequences to that service and must
-be within the user's authorized scope. Use the public ColabFold service or the
+For generated MSAs, create or resume the Forge session with `--internet`, omit
+`msa` in the input, and pass `--use_msa_server --msa_server_url URL`. This
+transmits the sequences to that service and must be within the user's authorized
+scope. Use the public ColabFold service or the
 user's selected compatible service; custom-service end-to-end behavior remains
 unverified here. Keep service credentials in protected native environment
 settings. Follow the [ColabFold policy](https://github.com/sokrypton/ColabFold#faq),

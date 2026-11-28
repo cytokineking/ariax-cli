@@ -35,23 +35,23 @@ include a core GPU (`H100`, `A100_80GB`, `L40S`, or `RTX6000PRO`) in
 included; omit it from `--tools`.
 
 ```sh
-ariax forge create --name "My workspace" --gpu L40S --allowed-gpus L40S,H100 --gpu-count 1 --tools boltz2,interface-scores --priority boltz2 --max-gpu-hours 4 --wait --json
+ariax forge create --name "My workspace" --gpu L40S --allowed-gpus L40S,H100 --gpu-count 1 --tools boltz2 --priority boltz2 --max-gpu-hours 4 --wait --json
 ariax forge tools wait SESSION boltz2 --wait-timeout 1800 --json
 ```
 
 Use `--min-ram-gib`, `--min-cpu-count`, and `--min-disk-gib` for hardware
-minima. `--offline` on `create` or `resume` declares that the workload does not
-need outbound internet access, enabling faster startup and broader single-GPU
-capacity (no outbound internet access, a fixed tool set, and one command at a
-time; omit `--offline` for internet access, concurrent commands, multi-GPU, or
-multi-tool sessions; see
-[offline sessions & error codes](references/recovery.md#5-offline-sessions-and-error-codes)).
+minima. Tools and weights are preinstalled. Declare all needed tools in
+`--tools` up front. Add `--internet` only when commands download from the
+internet (e.g. `--use_msa_server`, `pip install`, `curl`) or open local TCP
+ports (e.g. `torchrun`); remote inputs can also be staged without `--internet`
+via `ariax forge inputs add --url` (see
+[network access & error codes](references/recovery.md#5-network-access-and-session-error-codes)).
 `--wait` on `create`, `resume`, and `close` polls until the session
 reaches its target state (bound with `--wait-timeout`). Session `available`
 means `base` accepts commands; each scientific tool reports `queued`,
-`installing`, `ready`, or `failed` independently. Add more tools later with
-`ariax forge tools add SESSION --tools TOOL` (on `--offline` sessions the tool
-set may be fixed; incompatible additions return `container_image_fixed`).
+`installing`, `ready`, or `failed` independently. If a session's tool set is
+fixed at start, `ariax forge tools add` returns `container_image_fixed`; finish
+and resume with all needed tools in `--tools`.
 
 ## 3. Stage inputs & run native commands
 

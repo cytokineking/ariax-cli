@@ -29,7 +29,9 @@ const DEFAULT_WATCH_TAIL_LINES = 80;
 const MAX_WATCH_TAIL_LINES = 400;
 const MAX_WATCH_TAIL_BYTES = 4096;
 const SESSION_OPTIONS = ['gpu', 'allowed-gpus', 'gpu-count', 'tools', 'priority', 'max-gpu-hours',
-  'min-ram-gib', 'min-cpu-count', 'min-disk-gib', 'offline', 'session-id'];
+  'min-ram-gib', 'min-cpu-count', 'min-disk-gib', 'internet', 'offline', 'session-id'];
+const NETWORK_BLOCKED_RE = /Address family not supported by protocol|Errno 97|EAFNOSUPPORT|Temporary failure in name resolution|Could not resolve host/i;
+const NETWORK_BLOCKED_HINT = 'Commands in this session cannot open network connections. Stage remote inputs with ariax forge inputs add --url, or finish and resume with --internet.';
 const FORGE_SESSION_ERROR_ACTIONS = Object.freeze({
   memory_limit_exceeded:
     'Command exceeded the session memory limit. Reduce memory or batch size, request more RAM with --min-ram-gib, or launch a larger GPU.',
@@ -38,7 +40,7 @@ const FORGE_SESSION_ERROR_ACTIONS = Object.freeze({
   host_restarted:
     'The remote host restarted and this session was fenced; in-flight commands were interrupted and are not replayed. Inspect saved files and resume the project or create a new session.',
   container_image_fixed:
-    'This session has a fixed tool set. Start a new session for another tool, or omit --offline to add tools mid-session.',
+    'This session\'s tool set was fixed at start. Finish and resume with all needed tools in --tools.',
   incarnation_fenced:
     'This session was fenced and can no longer accept commands. Close the session if still open and resume the project or create a new session.',
 });
@@ -69,12 +71,12 @@ const OPTIONS = {
 };
 
 const SUBCOMMAND_HELP = Object.freeze({
-  create: `ariax forge create --name NAME --gpu GPU [--allowed-gpus RTX5090,L40S] [--gpu-count 1] [--tools TOOL,...] [--priority TOOL,...] [--max-gpu-hours H] [--min-ram-gib N] [--min-cpu-count N] [--min-disk-gib N] [--offline] [--session-id UUID] [--wait] [--wait-timeout SECONDS] [--details]
+  create: `ariax forge create --name NAME --gpu GPU [--allowed-gpus RTX5090,L40S] [--gpu-count 1] [--tools TOOL,...] [--priority TOOL,...] [--max-gpu-hours H] [--min-ram-gib N] [--min-cpu-count N] [--min-disk-gib N] [--internet] [--session-id UUID] [--wait] [--wait-timeout SECONDS] [--details]
   Include a compatible core GPU (H100, A100_80GB, L40S, or RTX6000PRO). base is always included.
-  --offline declares that the workload does not need outbound internet access, enabling faster startup and broader single-GPU capacity (fixed tool set, no outbound internet, one command at a time; omit --offline for internet access, concurrent commands, multi-GPU, or multi-tool sessions).`,
-  resume: `ariax forge resume PROJECT [--control-revision N] --gpu GPU [--allowed-gpus ...] [--gpu-count N] [--tools TOOL,...] [--hydrate PATH ...] [--max-gpu-hours H] [--offline] [--session-id UUID] [--wait] [--wait-timeout SECONDS] [--details]
+  --internet enables outbound internet access and local TCP networking inside commands (needed for --use_msa_server, pip install, curl, or distributed runs; omit it for faster startup and broader capacity, and stage remote files with ariax forge inputs add --url).`,
+  resume: `ariax forge resume PROJECT [--control-revision N] --gpu GPU [--allowed-gpus ...] [--gpu-count N] [--tools TOOL,...] [--hydrate PATH ...] [--max-gpu-hours H] [--internet] [--session-id UUID] [--wait] [--wait-timeout SECONDS] [--details]
   Reopens saved /workspace and /inputs in the same project. Prior /inputs remain remotely; inspect with ariax forge files PROJECT --path /inputs.
-  --offline declares that the workload does not need outbound internet access, enabling faster startup and broader single-GPU capacity (fixed tool set, no outbound internet, one command at a time; omit --offline for internet access, concurrent commands, multi-GPU, or multi-tool sessions).`,
+  --internet enables outbound internet access and local TCP networking inside commands (needed for --use_msa_server, pip install, curl, or distributed runs; omit it for faster startup and broader capacity, and stage remote files with ariax forge inputs add --url).`,
   project: `ariax forge project <PROJECT_UUID_OR_NAME> [--limit 50] [--cursor CURSOR] [--details]
   Inspect project status, control revision, and session history.`,
   summary: `ariax forge summary PROJECT [--top 5]
@@ -139,8 +141,8 @@ export function helpFor(positionals = []) {
   return help;
 }
 
-export const help = `ariax forge create --name NAME --gpu GPU [--allowed-gpus RTX5090,L40S] [--gpu-count 1] [--tools boltz2,bindcraft2] [--priority boltz2] [--max-gpu-hours H] [--offline] [--session-id UUID] [--wait] [--wait-timeout SECONDS]
-  ariax forge resume PROJECT [--control-revision N] --gpu GPU [--hydrate PATH ...] [--offline] [usual hardware/tool options] [--session-id UUID] [--wait] [--wait-timeout SECONDS]
+export const help = `ariax forge create --name NAME --gpu GPU [--allowed-gpus RTX5090,L40S] [--gpu-count 1] [--tools boltz2,bindcraft2] [--priority boltz2] [--max-gpu-hours H] [--internet] [--session-id UUID] [--wait] [--wait-timeout SECONDS]
+  ariax forge resume PROJECT [--control-revision N] --gpu GPU [--hydrate PATH ...] [--internet] [usual hardware/tool options] [--session-id UUID] [--wait] [--wait-timeout SECONDS]
   ariax forge project PROJECT [--limit 50] [--cursor CURSOR] [--details]
   ariax forge summary PROJECT [--top 5]
   ariax forge activity PROJECT [--limit 50] [--cursor CURSOR] [--details]
@@ -180,7 +182,7 @@ export const help = `ariax forge create --name NAME --gpu GPU [--allowed-gpus RT
   Sync flushes changed files on an active session; it is not an atomic multi-file snapshot.
   Pack stages in /scratch, verifies archive integrity, shards >--max-shard-gib (default 10 GiB), and writes a manifest under /workspace.
   Hardware options: --min-ram-gib N --min-cpu-count N --min-disk-gib N
-  --offline declares that the workload does not need outbound internet access, enabling faster startup and broader single-GPU capacity (fixed tool set, no outbound internet, one command at a time; omit --offline for internet access, concurrent commands, multi-GPU, or multi-tool sessions).
+  --internet enables outbound internet access and local TCP networking inside commands (needed for --use_msa_server, pip install, curl, or distributed runs; omit it for faster startup and broader capacity, and stage remote files with ariax forge inputs add --url).
   --wait-ready waits for the session, tool, listed inputs and command capacity before dispatch.
   --wait-timeout bounds local waiting in seconds (create/resume/close/run/pack/files recover default 1800, recover default 60); --timeout-seconds limits remote execution (default 86400).
   --tail bounds output_tail lines returned by run --wait, pack --wait, and watch (default 80, max 400, capped at 4096 bytes). Remote command failures exit with code 11.
@@ -337,6 +339,9 @@ function csv(value, flag) {
 }
 
 function sessionOptions(flags) {
+  if (flags.internet === true && flags.offline === true) {
+    throw usageError('forge: --internet and --offline cannot be combined.');
+  }
   const hardware = {};
   for (const [flag, field] of [['min-ram-gib', 'min_ram_gib'], ['min-cpu-count', 'min_cpu_count'], ['min-disk-gib', 'min_disk_gib']]) {
     if (flags[flag] !== undefined) hardware[field] = number(flags[flag], flag, { integer: field === 'min_cpu_count' });
@@ -347,7 +352,7 @@ function sessionOptions(flags) {
     ...selection(flags),
     ...(Object.keys(hardware).length ? { hardware } : {}),
     ...(flags['max-gpu-hours'] === undefined ? {} : { max_gpu_hours: number(flags['max-gpu-hours'], 'max-gpu-hours') }),
-    ...(flags.offline === true ? { offline: true } : {}) };
+    internet: flags.internet === true };
 }
 
 function gpuSelection(value) {
@@ -1348,10 +1353,16 @@ function commandFailedError(sessionId, commandId, command, outputTail) {
     retryable: false,
   });
   failure.exitCode = errorCodeToExit(code) ?? EXIT.REMOTE_COMMAND;
+  const networkBlocked = !knownSessionCode && (
+    (typeof outputTail === 'string' && NETWORK_BLOCKED_RE.test(outputTail))
+    || (typeof command?.error?.message === 'string' && NETWORK_BLOCKED_RE.test(command.error.message))
+  );
   const baseAction = `Inspect ariax forge command ${sessionId} ${commandId} and ariax forge logs ${sessionId} ${commandId}. Keep the same command ID while its outcome is uncertain.`;
   failure.action = knownSessionCode
     ? `${FORGE_SESSION_ERROR_ACTIONS[knownSessionCode]} ${baseAction}`
-    : baseAction;
+    : networkBlocked
+      ? `${baseAction} ${NETWORK_BLOCKED_HINT}`
+      : baseAction;
   return failure;
 }
 
