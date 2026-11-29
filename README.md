@@ -403,15 +403,10 @@ and `watch` return a bounded `output_tail` (configurable with `--tail N`,
 default 80 lines / 4 KiB) and exit with code `11` when a remote command fails
 (or `10` if the remote host restarted with `host_restarted`).
 
-By default, `ariax forge create` and `ariax forge resume` start sessions without
-outbound internet access or local TCP networking inside commands for faster
-startup and broader capacity; tools and weights are preinstalled, and remote
-files can be staged via `ariax forge inputs add --url`. Pass `--internet` when
-commands need outbound internet access (such as `--use_msa_server`,
-`pip install`, or `curl`) or local TCP networking (such as multi-process
-distributed runs). Session limit and lifecycle error codes surface actionable
-guidance: `memory_limit_exceeded` (exceeded session RAM limit, exit `11`),
-`disk_limit_exceeded` (exceeded workspace/scratch disk limit, exit `11`),
+Tools and model weights are preinstalled, and remote files can be staged via
+`ariax forge inputs add --url`. Session limit and lifecycle error codes surface
+actionable guidance: `memory_limit_exceeded` (exceeded session RAM limit, exit
+`11`), `disk_limit_exceeded` (exceeded workspace/scratch disk limit, exit `11`),
 `host_restarted` (remote host restarted and fenced the session without replaying
 in-flight commands, exit `10`), `container_image_fixed` (session tool set was
 fixed at start; finish and resume with all needed tools in `--tools`, exit `7`),

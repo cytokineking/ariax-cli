@@ -41,11 +41,9 @@ ariax forge tools wait SESSION boltz2 --wait-timeout 1800 --json
 
 Use `--min-ram-gib`, `--min-cpu-count`, and `--min-disk-gib` for hardware
 minima. Tools and weights are preinstalled. Declare all needed tools in
-`--tools` up front. Add `--internet` only when commands download from the
-internet (e.g. `--use_msa_server`, `pip install`, `curl`) or open local TCP
-ports (e.g. `torchrun`); remote inputs can also be staged without `--internet`
-via `ariax forge inputs add --url` (see
-[network access & error codes](references/recovery.md#5-network-access-and-session-error-codes)).
+`--tools` up front, and stage remote inputs with
+`ariax forge inputs add --url` (see
+[session error codes](references/recovery.md#5-session-error-codes)).
 `--wait` on `create`, `resume`, and `close` polls until the session
 reaches its target state (bound with `--wait-timeout`). Session `available`
 means `base` accepts commands; each scientific tool reports `queued`,
@@ -66,7 +64,7 @@ ariax forge command SESSION COMMAND_ID --json
 - Put the native executable and arguments after `--`; `--cwd` defaults to `/workspace` and must stay under it.
 - Resumed Forge projects retain prior `/inputs` remotely (inspect with `ariax forge files PROJECT --path /inputs`); `/inputs` paths are immutable, so upload updated scripts/files under a new `--path` (e.g. `v2/script.py`).
 - Multi-GPU sessions require explicit `--gpus 0` / `--gpus 1,0` for GPU tools (CPU tools omit `--gpus`). Overlapping GPU reservations return `gpu_busy`; use distinct output directories for concurrent commands.
-- On multi-GPU sessions, never override `CUDA_VISIBLE_DEVICES` or rely on it being set (`--gpus` restricts visible devices); run independent 1-GPU sharded commands in parallel (`--gpus 0`, `--gpus 1`) by default, and pass `--internet` if a single command uses multi-process distributed/DDP networking (`--devices N>1`).
+- On multi-GPU sessions, never override `CUDA_VISIBLE_DEVICES` or rely on it being set (`--gpus` restricts visible devices); you can run independent 1-GPU commands in parallel (`--gpus 0`, `--gpus 1`) or multi-GPU commands (`--gpus 0,1` / `--devices N>1`) with no special session flag required.
 - `--wait` returns `exit_code` and a bounded `output_tail` (configure with `--tail N`, default 80 lines / 4 KiB). Remote command failures exit with distinct exit code **`11`** (with `exit_code` and `output_tail` in `error.details`), separate from server errors (`10`). Exit `0` does not verify scientific validity — always inspect native outputs and files.
 - Use `--retained` with `commands`, `command`, `logs`, or `inputs list/status` after session closure. `ariax forge list`, `project`, `activity`, `commands`, and `command` return lean summary payloads by default (add `--details` for full metadata).
 

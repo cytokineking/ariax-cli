@@ -116,18 +116,10 @@ conflict continues to block commands. Unsaved local entries can prevent
 recursive removal; delete those entries, then start a new deletion with a new
 operation ID.
 
-## 5. Network access and session error codes
+## 5. Session error codes
 
-By default, `ariax forge create` and `ariax forge resume` start sessions without
-outbound internet access or local TCP networking inside commands for faster
-startup and broader capacity. Tools and model weights are preinstalled, and
-remote inputs can be staged with `ariax forge inputs add --url` without enabling
-internet access inside commands. Declare all needed tools in `--tools` up front.
-Pass `--internet` on `create` or `resume` when commands need outbound internet
-access (such as `--use_msa_server`, `pip install`, or `curl`) or local TCP
-networking (such as `torchrun` or multi-process distributed runs). Note that
-omitting `--internet` is a workload declaration for scheduling, not a security
-guarantee that outbound network access is blocked on every host.
+Tools and model weights are preinstalled, and remote inputs can be staged with
+`ariax forge inputs add --url`. Declare all needed tools in `--tools` up front.
 
 | Error code | Meaning & recommended action |
 | --- | --- |

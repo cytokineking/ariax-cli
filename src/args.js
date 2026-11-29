@@ -76,8 +76,6 @@ const BOOLEAN_FLAGS = new Set([
   'active',
   'suggested',
   'all-origins',
-  'internet',
-  'offline',
 ]);
 
 /**
