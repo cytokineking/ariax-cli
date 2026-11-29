@@ -30,8 +30,9 @@ const MAX_WATCH_TAIL_LINES = 400;
 const MAX_WATCH_TAIL_BYTES = 4096;
 const SESSION_OPTIONS = ['gpu', 'allowed-gpus', 'gpu-count', 'tools', 'priority', 'max-gpu-hours',
   'min-ram-gib', 'min-cpu-count', 'min-disk-gib', 'internet', 'offline', 'session-id'];
-const NETWORK_BLOCKED_RE = /Address family not supported by protocol|Errno 97|EAFNOSUPPORT|Temporary failure in name resolution|Could not resolve host/i;
-const NETWORK_BLOCKED_HINT = 'Commands in this session cannot open network connections. Stage remote inputs with ariax forge inputs add --url, or finish and resume with --internet.';
+const NETWORK_BLOCKED_RE = /Address family not supported by protocol|\bErrno 97\b|\bEAFNOSUPPORT\b|Temporary failure in name resolution|Could not resolve host|Network is unreachable|\bErrno 101\b|\bENETUNREACH\b|Name or service not known/i;
+const NETWORK_BLOCKED_HINT = 'If this session was started without --internet, outbound network access is disabled; stage remote inputs with ariax forge inputs add --url, or finish and resume with --internet.';
+const MULTI_GPU_NETWORK_HINT = 'If a single-command multi-GPU distributed/DDP run (--devices N>1) failed on local TCP sockets, retry with --internet; independent 1-GPU sharded commands (--gpus 0, --gpus 1) work without --internet.';
 const FORGE_SESSION_ERROR_ACTIONS = Object.freeze({
   memory_limit_exceeded:
     'Command exceeded the session memory limit. Reduce memory or batch size, request more RAM with --min-ram-gib, or launch a larger GPU.',
@@ -767,11 +768,21 @@ export async function submit(ctx, id, request, label, recovery, options = {}) {
   }
   const savedRequest = label === 'session_id' ? sessionGpuIntent(record?.request) : record?.request;
   if (record?.id !== id || !isDeepStrictEqual(savedRequest, request)) {
-    throw new ApiError({ status: 409, code: 'request_conflict', message: `Forge request ${id} differs from its saved request. Use the original fields to retry.` });
+    const conflict = new ApiError({ status: 409, code: 'request_conflict', message: `Forge request ${id} differs from its saved request. Use the original fields to retry.` });
+    if (record?.id === id && savedKind(id, record.request)) {
+      conflict.action = `Replay the exact saved request with ariax forge recover ${id} (using the same --root-dir, account, and API origin), or inspect the saved operation before choosing a new ID.`;
+      conflict.localSavedConflict = true;
+    }
+    throw conflict;
   }
   checkIdentity(record, account, id);
   if (options.readiness && record.readiness && !isDeepStrictEqual(record.readiness, options.readiness)) {
-    throw new ApiError({ status: 409, code: 'request_conflict', message: `Forge request ${id} has different saved readiness inputs.` });
+    const conflict = new ApiError({ status: 409, code: 'request_conflict', message: `Forge request ${id} has different saved readiness inputs.` });
+    if (record?.id === id && savedKind(id, record.request)) {
+      conflict.action = `Replay the exact saved request with ariax forge recover ${id} (using the same --root-dir, account, and API origin), or inspect the saved operation before choosing a new ID.`;
+      conflict.localSavedConflict = true;
+    }
+    throw conflict;
   }
   if (options.readiness && !record.readiness) {
     record = { ...record, readiness: options.readiness };
@@ -1357,11 +1368,12 @@ function commandFailedError(sessionId, commandId, command, outputTail) {
     (typeof outputTail === 'string' && NETWORK_BLOCKED_RE.test(outputTail))
     || (typeof command?.error?.message === 'string' && NETWORK_BLOCKED_RE.test(command.error.message))
   );
+  const multiGpuNetworkBlocked = networkBlocked && Array.isArray(command?.gpu_ids) && command.gpu_ids.length > 1;
   const baseAction = `Inspect ariax forge command ${sessionId} ${commandId} and ariax forge logs ${sessionId} ${commandId}. Keep the same command ID while its outcome is uncertain.`;
   failure.action = knownSessionCode
     ? `${FORGE_SESSION_ERROR_ACTIONS[knownSessionCode]} ${baseAction}`
     : networkBlocked
-      ? `${baseAction} ${NETWORK_BLOCKED_HINT}`
+      ? `${baseAction} ${NETWORK_BLOCKED_HINT}${multiGpuNetworkBlocked ? ` ${MULTI_GPU_NETWORK_HINT}` : ''}`
       : baseAction;
   return failure;
 }
@@ -2914,8 +2926,11 @@ export async function run(ctx) {
         error.action = hint;
       }
     } else if (['request_conflict', 'idempotency_conflict', 'command_conflict'].includes(error.code)) {
-      error.action = action === 'finish' ? `Inspect ariax forge finish ${ctx.positionals[1]}; a session has only one finish operation and its deadline cannot be changed.`
-        : 'Inspect the saved request and existing session or command. Recover its original fields and caller ID; resolve the existing outcome before choosing any new operation.';
+      if (action === 'finish') {
+        error.action = `Inspect ariax forge finish ${ctx.positionals[1]}; a session has only one finish operation and its deadline cannot be changed.`;
+      } else if (!error.localSavedConflict || !error.action) {
+        error.action = 'Inspect the saved request and existing session or command. Recover its original fields and caller ID; resolve the existing outcome before choosing any new operation.';
+      }
     }
     if (typeof error.message === 'string') error.message = redactForgeText(error.message);
     if (typeof error.action === 'string') error.action = redactForgeText(error.action);

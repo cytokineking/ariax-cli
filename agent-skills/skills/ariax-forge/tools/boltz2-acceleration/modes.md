@@ -16,7 +16,7 @@ Shortcut comparisons covered a synthetic protein pair and protein/L-tyrosine aff
 
 MSE has been emitted as MET and remains chemically unverified. Verify intended modifications, ligand stereochemistry, charge and atom identity in the actual outputs. The shortcut leaves guidance unchanged and makes no new guidance-accuracy claim. Caller-selected MSA services remain unverified; public or custom service use requires authorized sequence disclosure and compliance with that service's policy.
 
-Use one GPU and set `CUDA_VISIBLE_DEVICES=0` before either baseline or residual execution in the tested L40 setup. Forge's `--gpus` selects the host GPU; CUDA uses logical device 0. General RAM, VRAM and disk minima, workload maxima and performance on other hardware remain unknown.
+Use one GPU (`--gpus 0`, `--devices 1`) for baseline or residual execution. Forge restricts each command to its `--gpus` selection; never override `CUDA_VISIBLE_DEVICES` or rely on it being set inside commands (especially on multi-GPU sessions). General RAM, VRAM and disk minima, workload maxima and performance on other hardware remain unknown.
 
 ## Inputs, commands and result checks
 
