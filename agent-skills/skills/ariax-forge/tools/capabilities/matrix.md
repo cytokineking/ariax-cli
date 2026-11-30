@@ -37,7 +37,7 @@ Use when a specific modality, assay, or analysis stage calls for them (`tier: sp
 
 | Task | Tool or family | Use for | Guide |
 | --- | --- | --- | --- |
-| Design | `freebindcraft` | AF2-guided binder design with OpenMM or licensed PyRosetta scoring | [FreeBindCraft](../freebindcraft.md) |
+| Design | `freebindcraft` | AF2-guided binder design with `tmol` (default), `openmm`, or licensed `pyrosetta` scoring, AF2 trajectory caching, and multi-GPU coordination | [FreeBindCraft](../freebindcraft.md) |
 | Design | `rfd3`, `rfd3na`, `rf3` | Foundry protein/nucleic-acid conditioned generation and prediction | [Foundry](../foundry.md) |
 | Design | `genie3` | Motif- or target-conditioned scaffold generation with CA-only MPNN | [Genie3](../genie3.md) |
 | Design | `proteina-complexa` | Protein design with protein, ligand, or motif conditioning | [Proteina-Complexa](../proteina-complexa.md) |

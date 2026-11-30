@@ -23,8 +23,12 @@ and examples. [Capability discovery](../tools/capabilities.md) explains the
 fields and limits.
 
 Check `ariax pricing --json` and workload-specific resource requirements before
-allocating compute. Null resource minima remain unknown. A managed protocol's
-settings and native Forge scope are separate; compare
+allocating compute. Null resource minima remain unknown. For tools with
+selectable backends or optional licensed assets (such as `freebindcraft`
+supporting PyRosetta-free `tmol`/`openmm` defaults alongside separately
+authorized `pyrosetta`), inspect `ariax forge catalog --tool TOOL --json` for
+current modes, assets, and license terms. A managed protocol's settings and
+native Forge scope are separate; compare
 [execution models](../../../core/engine-choice.md) when either might fit.
 
 Require ready tools and inputs, inspect native output and rejection records,

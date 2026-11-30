@@ -42,11 +42,11 @@ const MANAGED_CATALOG = Object.freeze([
   {
     id: 'bindcraft-v1.5',
     display_name: 'BindCraft v1.5',
-    recommended_for: 'Classic AF2 hallucination miniprotein/peptide binders (prefer bindcraft2 for new work).',
-    constraints: 'PDB protein targets; single-target miniproteins and peptides.',
+    recommended_for: 'Classic AF2 hallucination miniprotein/peptide binders with FreeBindCraft tmol scoring and AF2 trajectory caching (prefer bindcraft2 for new work).',
+    constraints: 'PDB protein targets; single-target miniproteins/peptides; tmol default (openmm or licensed pyrosetta optional); supports rank_by and multi-GPU Turbo.',
     modalities: ['miniprotein', 'peptide', 'protein-binder'],
     tasks: ['binder-design'],
-    keywords: ['bindcraft', 'v1.5', 'af2', 'hallucination', 'miniprotein', 'peptide', 'binder'],
+    keywords: ['bindcraft', 'v1.5', 'freebindcraft', 'af2', 'hallucination', 'miniprotein', 'peptide', 'binder'],
   },
   {
     id: 'esmfold2-pipeline',

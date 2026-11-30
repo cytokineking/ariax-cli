@@ -23,7 +23,7 @@ count, attempt cap, GPU/time allowance and review point before compute.
 | Route | When to use it | Meaningful constraints |
 | --- | --- | --- |
 | [BoltzGen](../tools/boltzgen.md) | Protein design followed by native inverse folding and complex/binder refolds | Match the protocol/checkpoints, preserve native filters and use saved design masks for chain roles. |
-| [FreeBindCraft](../tools/freebindcraft.md) | Target-conditioned binder optimization with OpenMM or PyRosetta | Use complete settings/filters; PyRosetta requires its separately authorized mount and terms. |
+| [FreeBindCraft](../tools/freebindcraft.md) | Target-conditioned binder optimization with `tmol` (default), `openmm`, or licensed `pyrosetta` | Use complete settings/filters (`trajectory_cache` in `--advanced` JSON or CLI); PyRosetta requires its separately authorized mount and terms. |
 | [RFantibody](../tools/rfantibody.md) | Paired VH/VL or VHH CDR design, sequence design and RF2 prediction | Use a supported construct/count profile, native HLT annotations and explicit numbering maps. |
 | [RFd4 antibody checkpoint](../tools/rfd4-antibody.md) | VHH sequence and structure generation | Preserve the framework, CDR and hotspot mappings. |
 | [Genie3](../tools/genie3.md) | Scaffold generation with motif or target conditioning, followed by CA-only MPNN and prediction | Preserve fixed residues, sampled scaffold maps and the selected mode's native success criteria. |
@@ -265,10 +265,13 @@ binding or specificity.
 
 Use FreeBindCraft for its native target-conditioned optimization. Read the
 [FreeBindCraft guide](../tools/freebindcraft.md) and [inputs reference](freebindcraft-inputs.md),
-select OpenMM or authorized PyRosetta, and prepare complete target/settings,
-advanced and filter JSON files (setting target, chains, hotspots, binder length,
-counts and a fresh `design_path` for the approved case). Verify actual outputs
-against your declared construct and settings.
+select `--backend tmol` (recommended Forge default), `--backend openmm` (legacy
+`--no-pyrosetta`), or separately authorized `--backend pyrosetta`, and prepare
+complete target/settings, advanced (with `"trajectory_cache": true` or CLI
+`--trajectory-cache`), and filter JSON files (setting target, chains, hotspots,
+binder length, counts, and a fresh `design_path` for the approved case). Verify
+actual outputs and `.campaign_state.json` against your declared construct and
+settings.
 
 ```sh
 ariax forge tools add "$SESSION" --tools freebindcraft --json
@@ -277,18 +280,23 @@ ariax forge inputs add "$SESSION" --file "$TARGET_PDB" --path freebindcraft/targ
 ariax forge inputs add "$SESSION" --file "$SETTINGS_JSON" --path freebindcraft/settings.json --json
 ariax forge inputs add "$SESSION" --file "$ADVANCED_JSON" --path freebindcraft/advanced.json --json
 ariax forge inputs add "$SESSION" --file "$FILTERS_JSON" --path freebindcraft/filters.json --json
-ariax forge run "$SESSION" --tool freebindcraft --gpus 0 --timeout-seconds 3600 --json -- freebindcraft --settings /inputs/freebindcraft/settings.json --advanced /inputs/freebindcraft/advanced.json --filters /inputs/freebindcraft/filters.json --no-pyrosetta --no-plots --no-animations --verbose
+ariax forge run "$SESSION" --tool freebindcraft --gpus 0 --timeout-seconds 3600 --json -- freebindcraft --settings /inputs/freebindcraft/settings.json --advanced /inputs/freebindcraft/advanced.json --filters /inputs/freebindcraft/filters.json --backend tmol --trajectory-cache --no-plots --no-animations --verbose
 ```
 
 Require all inputs ready; settings must reference the staged target path.
-This command selects OpenMM. Follow the guide's license/mount requirements
-and command for PyRosetta. Join CSV `Design` to the FASTA/stem before `_modelN`,
-exact selected model and native arrays/map. Keep attempted/completed, failed
-and unreached stages distinct. Rejected CSV fields can be failure indicators.
-OpenMM Rosetta-energy/H-bond placeholders and fallback shape-complementarity
-values remain uncomputed. ColabDesign CSV PAE is normalized while raw PAE is Å;
-PyRosetta energies are not experimental binding free energies. Share rejection
-tables and native array/settings files when no accepted structure exists.
+This command selects GPU `tmol` scoring and AF2 trajectory caching. Follow the
+guide's license/mount requirements and command for PyRosetta, or pass
+`--backend openmm` (`--no-pyrosetta`) for legacy OpenMM. Join CSV `Design` to
+the FASTA/stem before `_modelN`, exact selected model, and native arrays/map.
+Keep attempted/completed, exhausted (`.campaign_state.json`), failed, and
+unreached stages distinct. Rejected CSV fields can be failure indicators.
+Under `tmol`, only `PackStat`, `n_InterfaceUnsatHbonds`, and
+`InterfaceUnsatHbondsPercentage` remain placeholders (under `openmm`, all eight
+Rosetta energy/H-bond/PackStat columns are placeholders); fallback
+shape-complementarity (`0.70`) remains uncomputed. ColabDesign CSV PAE is
+normalized while raw PAE is Å; `tmol` and PyRosetta energies are not
+experimental binding free energies. Share `.campaign_state.json`, rejection
+tables, and native array/settings files when no accepted structure exists.
 
 ## Antibody or nanobody: design, prediction and export
 

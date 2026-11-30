@@ -1,10 +1,14 @@
 # FreeBindCraft target preparation
 
-Use this reference to prepare a target and finite search for the
-[native FreeBindCraft workflow](../tools/freebindcraft.md). It describes
-FreeBindCraft `d12747d` with the Forge CUDA-relaxation and attempt-count
-changes. Presets alone do not establish prediction quality or guarantee an
-accepted design.
+Use this reference to prepare a target, configuration JSONs, caching, and
+multi-GPU budgets for the [native FreeBindCraft workflow](../tools/freebindcraft.md).
+It describes pinned upstream `cytokineking/FreeBindCraft` commit
+`c6b9adbb02df7090c031886f3b35224d0c649e37` (`Elastic-2.0`, Python 3.12,
+CUDA 12.9, JAX 0.11.2, OpenMM 8.6.1, GPU `tmol`, and optional licensed
+PyRosetta `2026.29`). Presets alone do not establish prediction quality or
+guarantee an accepted design.
+
+## Target PDB and target settings JSON
 
 Use a protein PDB with the target chains and biological context needed to
 constrain the epitope. Preserve original sequences, author chain/residue
@@ -14,9 +18,10 @@ Hotspots require observed coordinates. Resolve alternate conformers and
 nonstandard residues deliberately; insertion-coded hotspots need a reviewed
 mapping before this conservative workflow can proceed.
 
-Prepare complete target, advanced and filter JSON files. The native loader
-reads dictionaries directly, so parsing JSON does not establish validity.
-For a selected chain A with observed author residue 56, the target shape is:
+Prepare complete target, advanced, and filter JSON files. The native loader
+reads dictionaries directly, so parsing JSON does not establish validity. For a
+selected chain A with observed author residue 56, the target settings JSON
+(`settings-*.json`) shape is:
 
 ```json
 {
@@ -30,45 +35,72 @@ For a selected chain A with observed author residue 56, the target shape is:
 }
 ```
 
-Use two ordered integer lengths. The native loop samples the inclusive range.
-The native interactive families use miniproteins of at least 31 residues and
-linear peptides of 8–30; these are preset conventions rather than limits of
-noninteractive JSON parsing. Preserve the user's intended binder format.
-Neither preset supplies cyclic or chemically modified peptide design.
+Keep target `settings-*.json` limited to target/campaign fields — **never** put
+`trajectory_cache` inside `settings-*.json`. Put `"trajectory_cache": true` in
+the `--advanced` JSON (or pass `--trajectory-cache` on the CLI).
+
+Use two ordered integer lengths; the native loop samples the inclusive range.
+The interactive families use miniproteins of at least 31 residues and linear
+peptides of 8–30; preserve the user's intended binder format. Neither preset
+supplies cyclic or chemically modified peptide design.
 
 Hotspots are optional (`""`). Prefer selected-chain author identifiers such as
-`A56,A60-62,B20`; they pass through to ColabDesign. Native single-chain settings
-can use an unqualified `56`, but the helper requires explicit chains to avoid
-ambiguity on new inputs. A hotspot guides optimization and does not promise a
-contact in the result.
+`A56,A60-62,B20`; they pass through to ColabDesign. Native single-chain
+settings can use an unqualified `56`, but the preflight helper requires
+explicit chains to avoid ambiguity on new inputs. A hotspot guides optimization
+and does not promise a contact in the result.
 
-Start with the complete presets inside the current image:
+## Advanced presets, caching and scoring backends
+
+Start from the complete presets inside the image:
 
 | Family | Advanced file under `/opt/freebindcraft/` | Filter file under `/opt/freebindcraft/` |
 | --- | --- | --- |
 | Miniprotein | `settings_advanced/default_4stage_multimer.json` | `settings_filters/default_filters.json` |
 | Linear peptide | `settings_advanced/peptide_3stage_multimer.json` | `settings_filters/peptide_filters.json` |
 
-Copy the chosen files into a writable task directory before editing. Set
+Copy the chosen files into a writable directory before editing. Set
 `af_params_dir` to `/models/alphafold2`, retain the image's soluble MPNN
-resources, and save the complete effective configuration. The current image
-uses OpenMM with `--no-pyrosetta`; follow the native command in the main guide.
-Alternative optimizers, trajectory-only mode, beta presets and extras need
-separate workflow checks. An empty filter object disables final criteria;
-choose explicit acceptance criteria for the intended experiment.
+resources, and save the complete effective configuration.
 
-`number_of_final_designs` counts accepted designs. `num_seqs` requests MPNN
-proposals, and `max_mpnn_sequences` limits accepted sequences per trajectory.
-A positive `max_trajectories` bounds unique trajectory PDB names across
-`Trajectory`, `Trajectory/Relaxed`, `Trajectory/LowConfidence` and
-`Trajectory/Clashing` in the patched image, including rejected trajectories.
-The native default `false` leaves that bound open. It is not a duration or
-spend limit. Preserve an explicit attempt budget and session duration within
-the user's scope. The native loop draws its own random seeds.
+- **Scoring backend (`--backend`):** Native upstream CLI semantics are preserved (`--no-pyrosetta` maps to `--backend openmm`; omitting both selects upstream's PyRosetta route). For Ariax Forge runs, select `--backend tmol` as the primary PyRosetta-free default (OpenMM CUDA relaxation + GPU `tmol` energy/H-bond scoring). Use `--backend openmm` (or `--no-pyrosetta`) only when the legacy alternative scorer is explicitly wanted, and `--backend pyrosetta` only with the separately authorized PyRosetta `2026.29` asset and confirmed Rosetta license eligibility.
+- **AF2 trajectory caching:** Enable via `--trajectory-cache` on the CLI or `"trajectory_cache": true` in `--advanced` JSON (disable with `--no-trajectory-cache`). When enabled, `--attempts-per-length` (default `5`) and `--accepted-per-length` (default `1`) control how many trajectories are reused per compiled binder length before sampling a new length.
+- **Ranking and reproducibility:** `--rank-by {i_pTM,ipSAE}` selects `Average_i_pTM` (default) or `Average_ipSAE` for final ranking without altering filters. `--seed N` fixes an explicit base seed for trajectory sampling.
+- **Alternative modes:** Alternative optimizers, trajectory-only mode, beta presets, and extras need separate workflow checks. An empty filter object disables final criteria; choose explicit acceptance criteria for the intended experiment.
+
+## Attempt caps, exhaustion and multi-GPU coordination
+
+`number_of_final_designs` sets the accepted-design goal. `num_seqs` requests
+MPNN proposals per passing trajectory, and `max_mpnn_sequences` caps accepted
+sequences per trajectory. Bound total work explicitly:
+
+- `max_trajectories` (in `--advanced` JSON): positive integer bounding total trajectories including rejected trajectories (`false` leaves the bound open).
+- `--max-attempts N` (CLI): caps total design attempts.
+- `enable_rejection_check` / `acceptance_rate` / `start_monitoring` (in `--advanced` JSON): early-stop guard on low acceptance rate.
+
+These caps are not spend or wall-clock limits; pair them with `--timeout-seconds`
+and session GPU-hour limits. When a cap triggers before `number_of_final_designs`
+is met, FreeBindCraft records exhaustion cleanly in `.campaign_state.json`
+(`exhausted: true`, `stop_reason`: `max_trajectories_reached`,
+`max_attempts_reached`, or `low_acceptance_rate`) rather than failing.
+
+For multi-GPU Forge sessions (`--gpus 0,1,...`), FreeBindCraft provides
+BindCraft2-style single-coordinator multi-GPU flags:
+
+- `--auto-multi-gpu` / `--no-auto-multi-gpu`: enable or suppress automatic multi-GPU worker launch.
+- `--gpu-ids 0,1,...`: explicit GPU device list matching the session's `--gpus` allocation.
+- `--design-workers N`, `--workers-per-gpu N`, `--max-workers-per-gpu N`: control concurrent worker count and VRAM footprint per GPU.
+- `--worker-launch-stagger SEC`: stagger worker startup to smooth initial AF2/JAX compilation and memory spikes.
+- `--finalize-only`: run single-owner final ranking and `.campaign_state.json` write over existing outputs without launching new workers.
+
+Workers append CSV rows under POSIX `flock` locks while the single coordinator
+owns final ranking and `.campaign_state.json`.
+
+## Preflight helper
 
 Run the packaged [preflight helper](../scripts/freebindcraft-preflight.py)
 against staged target/settings on the remote VM. Upload the helper from its
-installed path, require all inputs ready, and invoke it through base:
+installed path, require all inputs ready, and invoke it through `base`:
 
 ```sh
 ariax forge run "$SESSION" --tool base -- python3 /inputs/freebindcraft/preflight.py --settings /inputs/freebindcraft/target.json --pdb /inputs/freebindcraft/target.pdb --family miniprotein
@@ -78,14 +110,14 @@ Discover the helper's installed path as
 `data.references["freebindcraft-preflight"]` from
 `ariax skills forge --tool freebindcraft --json`. It checks finite standard
 PDB coordinates, unique single-character chains and residue/atom registers,
-CA presence, hotspot existence, the accepted-design count and family lengths.
+CA presence, hotspot existence, the accepted-design count, and family lengths.
 It rejects alternate conformers, insertion codes, nonstandard residues in
-selected chains and multiple models. It reads `--pdb` independently of
+selected chains, and multiple models. It reads `--pdb` independently of
 `starting_pdb`; confirm both identify the same staged construct. It does not
-check atomic completeness, advanced/filter settings or the attempt cap, and
-does not run ColabDesign. See [scientific checks](science-checks.md) for a
-runnable synthetic example and limits, and the [Forge lifecycle](../SKILL.md)
-for input readiness and command monitoring.
+check atomic completeness, advanced/filter settings, or attempt caps, and does
+not run ColabDesign. See [scientific checks](science-checks.md) for a runnable
+synthetic example and limits, and the [Forge lifecycle](../SKILL.md) for input
+readiness and command monitoring.
 
-Sources: [target/loop](https://github.com/cytokineking/FreeBindCraft/blob/d12747dbc907435622559b81891ad73e0a45c2e4/bindcraft.py),
-[presets](https://github.com/cytokineking/FreeBindCraft/tree/d12747dbc907435622559b81891ad73e0a45c2e4/settings_advanced).
+Sources: [target/loop](https://github.com/cytokineking/FreeBindCraft/blob/c6b9adbb02df7090c031886f3b35224d0c649e37/bindcraft.py),
+[presets](https://github.com/cytokineking/FreeBindCraft/tree/c6b9adbb02df7090c031886f3b35224d0c649e37/settings_advanced).

@@ -10,6 +10,9 @@
   "num_designs": 1,
   "filters": "peptide_filters",
   "advanced": "peptide_3stage_multimer",
+  "scoring_backend": "tmol",
   "use_pyrosetta": false,
+  "trajectory_cache": true,
+  "rank_by": "i_pTM",
   "design_override": true
 }

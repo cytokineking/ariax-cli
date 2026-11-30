@@ -8,7 +8,7 @@ counts, and compute policy for the authorized experiment, then validate.
 
 | Example | Mode | Input |
 | --- | --- | --- |
-| `bindcraft-v1.5.json` | Miniprotein, FreeBindCraft scoring | Synthetic PDB |
+| `bindcraft-v1.5.json` | Miniprotein, FreeBindCraft `tmol` scoring + trajectory cache | Synthetic PDB |
 | `bindcraft-peptide.json` | Linear alpha-helical peptide | Synthetic PDB |
 | `bindcraft-override.json` | Explicit known cross-family presets | Synthetic PDB |
 | `bindcraft2-pilot.json` | Two-design / 20-trajectory miniprotein pilot | User-supplied `input.pdb` |

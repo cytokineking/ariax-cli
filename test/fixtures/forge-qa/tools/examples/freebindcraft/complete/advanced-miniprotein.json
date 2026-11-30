@@ -56,6 +56,7 @@
   "zip_animations": false,
   "zip_plots": false,
   "save_trajectory_pickle": false,
+  "trajectory_cache": true,
   "max_trajectories": 2,
   "enable_rejection_check": true,
   "acceptance_rate": 0.01,

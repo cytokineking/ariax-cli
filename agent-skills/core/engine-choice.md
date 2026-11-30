@@ -21,7 +21,7 @@ schemas rather than looking for a single universal score.
 | **`boltzgen`** | **Default** for VHH/nanobody CDRs, small-molecule targets, and stapled helicons | `vhh`, `miniprotein-small-molecule`, `helicon`, `cyclic-peptide`, `peptide`, `miniprotein` | Canonical 1-based / mmCIF `label_seq_id` rules; SMILES or CCD ligand; requires `--input` for structure-backed runs; all-atom diffusion + refolding. |
 | **`pxdesign`** | Diffusion miniproteins with dual AF2-IG + Protenix validation | `miniprotein` only | Extended pipeline only; rejects gapped PDBs (use canonical mmCIF); excludes Blackwell & `RTX6000PRO`. |
 | **`esmfold2-pipeline`** | ESMFold2 inversion + mandatory Protenix v2 validation; bundled VHH/scFv frameworks | `miniprotein`, `vhh`, `scfv` | Fixed 150 steps; requires ≥80 GB VRAM (`H100`/`A100_80GB`/`RTX6000PRO`); scFv targets <400 aa recommended. |
-| **`bindcraft-v1.5`** | Classic AF2 hallucination (use when explicitly requested; prefer `bindcraft2` for new campaigns) | `miniprotein`, `peptide` (linear) | PDB input only; single target; explicit `use_pyrosetta: false` (FreeBindCraft) or licensed PyRosetta. |
+| **`bindcraft-v1.5`** | Classic AF2 hallucination (use when explicitly requested; prefer `bindcraft2` for new campaigns) | `miniprotein`, `peptide` (linear) | PDB input only; single target; FreeBindCraft `tmol` default + AF2 trajectory caching (`openmm` or licensed `pyrosetta` optional); `rank_by` (`i_pTM`/`ipSAE`) and multi-GPU Turbo. |
 
 Resolve only choices that affect the experiment: modality, target register/context,
 filter/scoring policy, campaign size, and compute authorization. Do not infer a

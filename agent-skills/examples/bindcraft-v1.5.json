@@ -10,5 +10,8 @@
   "num_designs": 1,
   "filters": "default_filters",
   "advanced": "default_4stage_multimer",
-  "use_pyrosetta": false
+  "scoring_backend": "tmol",
+  "use_pyrosetta": false,
+  "trajectory_cache": true,
+  "rank_by": "i_pTM"
 }

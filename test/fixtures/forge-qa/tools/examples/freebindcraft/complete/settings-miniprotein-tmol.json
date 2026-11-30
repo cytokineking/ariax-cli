@@ -1,0 +1,12 @@
+{
+  "design_path": "/workspace/complete/miniprotein-tmol",
+  "binder_name": "pdl1_miniprotein_tmol",
+  "starting_pdb": "/inputs/freebindcraft/PDL1.pdb",
+  "chains": "A",
+  "target_hotspot_residues": "A56",
+  "lengths": [
+    80,
+    80
+  ],
+  "number_of_final_designs": 1
+}
