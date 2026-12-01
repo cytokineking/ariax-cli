@@ -1,9 +1,11 @@
 # OpenDDE v2 on a Forge GPU
 
 Install Aureka’s released Python package in your Forge GPU environment and
-download your chosen checkpoint directly from Aureka. A stock Forge GPU
-environment supplies the operating system and GPU access. You control the
-installation, inputs and predictions.
+download your chosen checkpoint directly from Aureka. Forge selects a CUDA
+13-capable host driver and supplies stock ProteinMPNN. Aureka’s package provides
+the CUDA 13 runtime for OpenDDE. You control the installation, inputs and
+predictions. Aureka also publishes a Docker image for environments where you
+control the container runtime. [Aureka’s OpenDDE v2 release](https://github.com/aurekaresearch/OpenDDE/releases/tag/v2.0.0)
 
 ## License notes
 
@@ -35,11 +37,11 @@ OpenDDE predicts structures and generates masked backbones on its own. To assign
 amino acids to masked positions, Aureka describes a separate inverse-folding
 step. ProteinMPNN and SolubleMPNN are two choices. [OpenDDE design guide](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/docs/design.md#downstream-sequence-design-and-refolding)
 
-To use both tools in one session, choose `GPU_TOOL=proteinmpnn`. Forge provides
+To use both tools in one session, select `proteinmpnn-cu13`. Forge provides
 the native `proteinmpnn` command and its weights at `/models/proteinmpnn`.
 Run ProteinMPNN with its bundled Python and install OpenDDE in its own
-environment under `/scratch`. The worked example below uses a single A100
-80 GB container to predict a nine-residue structure and score its input sequence. [ProteinMPNN guide](../tools/mpnn.md) · [Live ProteinMPNN catalog](https://www.ariax.bio/api/v1/forge/catalog/proteinmpnn)
+environment under `/scratch`. The worked example uses one A100 80 GB GPU to
+predict a nine-residue structure and score its input sequence. [ProteinMPNN guide](../tools/mpnn.md)
 
 Choose a Linux x86_64 GPU environment with `venv` and pip, glibc 2.34 or newer,
 a C compiler and public internet access. OpenDDE v2 needs Python 3.12–3.14.
@@ -50,21 +52,19 @@ driver of at least 580 and GPU compute capability of at least 8.0. Forge’s
 The example requests one A100 80 GB with a one-GPU-hour cap. Adjust the cap for
 your workload. Forge selects the workspace type automatically, and the GPU family
 alone does not determine the driver version. Keep the returned session ID in
-`SESSION` and project ID in `PROJECT`. For an existing session, use its IDs and
-a prepared `proteinmpnn` tool.
+`SESSION` and project ID in `PROJECT`. For an existing A100 80 GB session, use
+its IDs and a prepared `proteinmpnn-cu13` tool.
 
 ```sh
 GPU=A100_80GB
-GPU_TOOL=proteinmpnn
+GPU_TOOL=proteinmpnn-cu13
 GPU_HOURS=1
 ariax forge create --name opendde-v2 --gpu "$GPU" --gpu-count 1 --tools "$GPU_TOOL" \
   --max-gpu-hours "$GPU_HOURS" --wait --json
 ```
 
-To release an unused session that is still provisioning, run
-`ariax forge close "$SESSION" --wait`. Once the tool is ready, use the following
-local shell function to run commands on GPU 0. Check the driver and the native
-ProteinMPNN CUDA environment before installing OpenDDE.
+Use this local shell function to run commands on GPU 0. Check the driver and
+the native ProteinMPNN CUDA environment before installing OpenDDE.
 
 ```sh
 forge_gpu() {
@@ -77,14 +77,12 @@ forge_gpu python3 -c 'import torch; print(torch.__version__, torch.version.cuda,
 
 If the driver is older than R580 or the compute capability is below 8.0,
 release the session with `ariax forge finish "$SESSION" --wait` before
-downloading packages or weights. The A100 used for this example reported
-driver 615.78.08 and compute capability 8.0. [NVIDIA driver compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html)
+downloading packages or weights. [NVIDIA driver compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html)
 
-Leave the bundled ProteinMPNN environment on PyTorch 2.2.1 and CUDA 12.1.
-Bootstrap a separate Python 3.13 in scratch for OpenDDE. Set `USER=forge` on
-OpenDDE commands so PyTorch can name its compilation cache. Direct Triton’s
-cache to scratch so Forge saves just the project files you want to keep. The
-example used Python 3.13.18 and PyTorch 2.12.1 with CUDA 13.0.
+ProteinMPNN uses its bundled PyTorch 2.2.1 and CUDA 12.1 runtime. Bootstrap a
+separate Python 3.13 in scratch for OpenDDE with PyTorch 2.12 and CUDA 13.0.
+Set `USER=forge` on OpenDDE commands so PyTorch can name its compilation cache.
+Direct Triton’s cache to scratch so Forge saves only the project files.
 
 ```sh
 venv=/scratch/opendde-v2-venv
@@ -201,11 +199,17 @@ and global scores in nats.
 
 ## Save and retrieve the outputs
 
-Finish the session and confirm that the final save succeeded and compute was
-released. The files in `/workspace` are then available from the project. The
-environment and weights in `/scratch` expire with the session.
+Record the hashes of the staged input and worked example outputs before
+finishing. For a prediction-only run, omit the last two paths from the hash
+command. Finish the session and confirm that the final save succeeded and compute
+was released. The environment, downloaded weights and caches in `/scratch`
+expire with the session.
 
 ```sh
+forge_gpu sh -eu -c 'manifest=$1; shift; sha256sum "$@" > "$manifest"' sh \
+  /workspace/opendde-v2/SHA256SUMS /inputs/opendde/tiny.json \
+  "$result/tiny_sample_0.cif" "$result/tiny_summary_confidence_sample_0.json" \
+  "$mpnn/score/check.json" "$mpnn/score/score_only/backbone_pdb.npz"
 ariax forge finish "$SESSION" --wait --json
 ariax forge download "$PROJECT" "$result/tiny_sample_0.cif" --dest ./tiny_sample_0.cif
 ariax forge download "$PROJECT" "$result/tiny_summary_confidence_sample_0.json" \
@@ -219,3 +223,34 @@ ariax forge download "$PROJECT" "$mpnn/score/check.json" --dest ./proteinmpnn-ch
 ariax forge download "$PROJECT" "$mpnn/score/score_only/backbone_pdb.npz" \
   --dest ./proteinmpnn-score.npz
 ```
+
+## Resume and verify the saved files
+
+Resume the same project with one A100 80 GB and `proteinmpnn-cu13`. Hydrate the
+input and the saved workspace directory. Set `SESSION` to the new session ID
+before calling `forge_gpu`, which uses the current value of `SESSION`.
+
+```sh
+GPU=A100_80GB
+GPU_TOOL=proteinmpnn-cu13
+GPU_HOURS=1
+ariax forge resume "$PROJECT" --gpu "$GPU" --gpu-count 1 --tools "$GPU_TOOL" \
+  --max-gpu-hours "$GPU_HOURS" --hydrate /inputs/opendde/tiny.json \
+  --hydrate /workspace/opendde-v2 --wait --json
+```
+
+Check the saved hashes and confirm the previous installation and checkpoint
+directory are absent from scratch.
+
+```sh
+forge_gpu sha256sum -c /workspace/opendde-v2/SHA256SUMS
+forge_gpu test ! -e /scratch/opendde-v2-venv
+forge_gpu test ! -e /scratch/opendde-v2-data
+```
+
+For a new prediction, repeat the driver check, OpenDDE installation and Aureka
+checkpoint download on the new session. Use the restored input and select a
+fresh output directory so the earlier files remain available. Forge resumes the
+project files and leaves any new prediction to your explicit command. When done,
+run `ariax forge finish "$SESSION" --wait --json` and check the final save and
+resource release.
