@@ -38,7 +38,8 @@ step. ProteinMPNN and SolubleMPNN are two choices. [OpenDDE design guide](https:
 To use both tools in one session, choose `GPU_TOOL=proteinmpnn`. Forge provides
 the native `proteinmpnn` command and its weights at `/models/proteinmpnn`.
 Run ProteinMPNN with its bundled Python and install OpenDDE in its own
-environment under `/scratch`. OpenDDE v2 still needs a live container check. [ProteinMPNN guide](../tools/mpnn.md) · [Live ProteinMPNN catalog](https://www.ariax.bio/api/v1/forge/catalog/proteinmpnn)
+environment under `/scratch`. The worked example below uses a single A100
+80 GB container to predict a nine-residue structure and score its input sequence. [ProteinMPNN guide](../tools/mpnn.md) · [Live ProteinMPNN catalog](https://www.ariax.bio/api/v1/forge/catalog/proteinmpnn)
 
 Choose a Linux x86_64 GPU environment with `venv` and pip, glibc 2.34 or newer,
 a C compiler and public internet access. OpenDDE v2 needs Python 3.12–3.14.
@@ -46,14 +47,16 @@ Aureka’s v1.0.0 kernel uses PyTorch 2.12 and CUDA 13.0. Check for an NVIDIA
 driver of at least 580 and GPU compute capability of at least 8.0. Forge’s
 `base` tool is CPU-only. [Package metadata](https://pypi.org/project/opendde/2.0.0/) · [Kernel requirements](https://github.com/aurekaresearch/OpenDDE-Kernel/blob/v1.0.0/docs/INSTALLATION.md)
 
-For a new session, set `GPU` to your GPU choice and `GPU_HOURS` to your
-spending limit in GPU-hours. The CLI selects the workspace type automatically.
-Choosing `proteinmpnn` can also provision a Full VM. Keep the returned session
-ID in `SESSION` and project ID in `PROJECT`. For an existing session, use its
-IDs and a prepared GPU tool.
+The example requests one A100 80 GB with a one-GPU-hour cap. Adjust the cap for
+your workload. Forge selects the workspace type automatically, and the GPU family
+alone does not determine the driver version. Keep the returned session ID in
+`SESSION` and project ID in `PROJECT`. For an existing session, use its IDs and
+a prepared `proteinmpnn` tool.
 
 ```sh
+GPU=A100_80GB
 GPU_TOOL=proteinmpnn
+GPU_HOURS=1
 ariax forge create --name opendde-v2 --gpu "$GPU" --gpu-count 1 --tools "$GPU_TOOL" \
   --max-gpu-hours "$GPU_HOURS" --wait --json
 ```
@@ -72,25 +75,27 @@ forge_gpu nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv,no
 forge_gpu python3 -c 'import torch; print(torch.__version__, torch.version.cuda, torch.ones(1, device="cuda").item())'
 ```
 
-The ProteinMPNN image ships PyTorch 2.2.1 with CUDA 12.1. For this tool,
-bootstrap a separate Python 3.13 for OpenDDE in `/scratch`. For a tool already
-running Python 3.12–3.14, use its interpreter to create the isolated environment.
-Confirm a CUDA tensor allocation succeeds before downloading model data.
+If the driver is older than R580 or the compute capability is below 8.0,
+release the session with `ariax forge finish "$SESSION" --wait` before
+downloading packages or weights. The A100 used for this example reported
+driver 615.78.08 and compute capability 8.0. [NVIDIA driver compatibility](https://docs.nvidia.com/deploy/cuda-compatibility/latest/minor-version-compatibility.html)
+
+Leave the bundled ProteinMPNN environment on PyTorch 2.2.1 and CUDA 12.1.
+Bootstrap a separate Python 3.13 in scratch for OpenDDE. Set `USER=forge` on
+OpenDDE commands so PyTorch can name its compilation cache. Direct Triton’s
+cache to scratch so Forge saves just the project files you want to keep. The
+example used Python 3.13.18 and PyTorch 2.12.1 with CUDA 13.0.
 
 ```sh
 venv=/scratch/opendde-v2-venv
-if [ "$GPU_TOOL" = proteinmpnn ]; then
-  bootstrap=/scratch/opendde-v2-bootstrap
-  forge_gpu python3 -m venv "$bootstrap"
-  forge_gpu "$bootstrap/bin/python" -m pip install --no-cache-dir 'uv==0.13.6'
-  forge_gpu env UV_PYTHON_INSTALL_DIR=/scratch/opendde-python UV_CACHE_DIR=/scratch/opendde-uv \
-    "$bootstrap/bin/uv" venv --python 3.13 --seed "$venv"
-else
-  forge_gpu python3 -m venv "$venv"
-fi
+bootstrap=/scratch/opendde-v2-bootstrap
+forge_gpu python3 -m venv "$bootstrap"
+forge_gpu "$bootstrap/bin/python" -m pip install --no-cache-dir 'uv==0.13.6'
+forge_gpu env UV_PYTHON_INSTALL_DIR=/scratch/opendde-python UV_CACHE_DIR=/scratch/opendde-uv \
+  "$bootstrap/bin/uv" venv --python 3.13 --seed "$venv"
 forge_gpu "$venv/bin/python" -m pip install --no-cache-dir \
-  'opendde[gpu]==2.0.0' 'opendde-kernel==1.0.0' 'huggingface-hub==2.5.0'
-forge_gpu "$venv/bin/opendde" doctor
+  'opendde[gpu]==2.0.0' 'opendde-kernel==1.0.0' 'huggingface-hub==1.33.0'
+forge_gpu env USER=forge TRITON_CACHE_DIR=/scratch/opendde-triton "$venv/bin/opendde" doctor
 forge_gpu "$venv/bin/python" -c 'import torch
 print(torch.cuda.get_device_name(0), torch.version.cuda, torch.ones(1, device="cuda").item())'
 ```
@@ -113,7 +118,7 @@ forge_gpu env HF_HUB_OFFLINE=0 HF_HOME=/scratch/opendde-hf "$venv/bin/hf" downlo
 forge_gpu "$venv/bin/python" -m opendde.config.model_manifest verify-checkpoint "$weights"
 ```
 
-## Verify a prediction and retrieve it
+## Predict the control structure
 
 Save this nine-residue control as `tiny.json` on your local machine. It uses
 Aureka’s example sequence and seed. The command below requests one CUDA
@@ -130,13 +135,15 @@ prediction with external searches disabled.
 
 ```sh
 ariax forge inputs add "$SESSION" --file tiny.json --path opendde/tiny.json --wait-ready
-forge_gpu env OPENDDE_ROOT_DIR="$data" "$venv/bin/opendde" pred \
+forge_gpu env USER=forge TRITON_CACHE_DIR=/scratch/opendde-triton \
+  OPENDDE_KERNEL=1 OPENDDE_ROOT_DIR="$data" "$venv/bin/opendde" pred \
   -i /inputs/opendde/tiny.json -o /workspace/opendde-v2 -n opendde_v2 \
   --load_checkpoint_path "$weights" --device cuda --dtype bf16 --sample 1 --step 25 \
   --use_msa false --use_template false --use_rna_msa false
 ```
 
-Check the two files for seed 101 before using the prediction.
+Check the prediction log for `OPENDDE_KERNEL_INTEGRATION` with status `selected`,
+then check the two files for seed 101 before scoring.
 
 ```sh
 result=/workspace/opendde-v2/tiny/seed_101/predictions
