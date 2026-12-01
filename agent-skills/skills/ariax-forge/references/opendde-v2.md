@@ -136,15 +136,72 @@ forge_gpu env OPENDDE_ROOT_DIR="$data" "$venv/bin/opendde" pred \
   --use_msa false --use_template false --use_rna_msa false
 ```
 
-For the upstream input named `tiny`, check the structure and confidence summary
-before finishing your session. Wait for compute release and a successful save,
-then retrieve the result from the project. The environment and weights in
-`/scratch` expire with the session.
+Check the two files for seed 101 before using the prediction.
 
 ```sh
 result=/workspace/opendde-v2/tiny/seed_101/predictions
 forge_gpu test -s "$result/tiny_sample_0.cif"
 forge_gpu test -s "$result/tiny_summary_confidence_sample_0.json"
+```
+
+## Score the prediction with ProteinMPNN
+
+For the `tiny` control, use the OpenDDE environment to convert the predicted
+mmCIF to PDB. The conversion checks the input sequence and passes the observed
+chain and residue IDs to ProteinMPNN. Keep the original mmCIF.
+
+```sh
+mpnn=/workspace/opendde-v2/mpnn
+forge_gpu "$venv/bin/python" -c 'import json, sys
+from pathlib import Path
+from Bio.PDB import MMCIFParser, PDBIO
+from Bio.SeqUtils import seq1
+
+cif, out = map(Path, sys.argv[1:])
+model, = MMCIFParser(QUIET=True).get_structure("tiny", cif)
+chain, = model
+residues = list(chain)
+if "".join(seq1(r.resname) for r in residues) != "ACDEFGHIK":
+    raise SystemExit("Predicted residues differ from the nine-residue input")
+out.mkdir()
+writer = PDBIO()
+writer.set_structure(model)
+writer.save(str(out / "tiny.pdb"))
+positions = [f"{chain.id}:{r.id[1]}{r.id[2].strip()}" for r in residues]
+plan = {"source": {"structure_id": "tiny", "description": "OpenDDE prediction"},
+        "design_positions": positions}
+(out / "tiny.plan.json").write_text(json.dumps(plan))
+' "$result/tiny_sample_0.cif" "$mpnn"
+
+forge_gpu mpnn-prepare --pdb "$mpnn/tiny.pdb" --plan "$mpnn/tiny.plan.json" \
+  --out "$mpnn/prepared"
+forge_gpu proteinmpnn --prepared "$mpnn/prepared" --model_name v_48_020 \
+  --score_only 1 --num_seq_per_target 2 --batch_size 1 --seed 7 --out_folder "$mpnn/score"
+forge_gpu mpnn-check --prepared "$mpnn/prepared" --output "$mpnn/score" \
+  --family protein --mode score --report "$mpnn/score/check.json"
+```
+
+The plan selects all nine positions. In score-only mode ProteinMPNN evaluates the
+supplied sequence twice. The checker verifies its identity and reports native
+and global scores in nats.
+
+## Save and retrieve the outputs
+
+Finish the session and confirm that the final save succeeded and compute was
+released. The files in `/workspace` are then available from the project. The
+environment and weights in `/scratch` expire with the session.
+
+```sh
 ariax forge finish "$SESSION" --wait --json
 ariax forge download "$PROJECT" "$result/tiny_sample_0.cif" --dest ./tiny_sample_0.cif
+ariax forge download "$PROJECT" "$result/tiny_summary_confidence_sample_0.json" \
+  --dest ./tiny_summary_confidence_sample_0.json
+```
+
+If you ran ProteinMPNN, retrieve its report and native score arrays as well.
+
+```sh
+ariax forge download "$PROJECT" "$mpnn/score/check.json" --dest ./proteinmpnn-check.json
+ariax forge download "$PROJECT" "$mpnn/score/score_only/backbone_pdb.npz" \
+  --dest ./proteinmpnn-score.npz
 ```
