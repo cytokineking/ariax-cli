@@ -1,8 +1,8 @@
-# OpenDDE v2 on a GPU you control
+# OpenDDE v2 on a Forge GPU
 
-Aureka publishes the OpenDDE v2 image and weights. Its installation instructions
-require a GPU environment where you can run an image you select. The public
-Forge CLI currently runs catalog-selected images only.
+Install Aureka’s released Python package in your Forge GPU environment and
+download the checkpoint you choose directly from Aureka. Forge supplies the
+container. You control the installation, the inputs and each prediction.
 
 ## License notes
 
@@ -28,17 +28,93 @@ Forge CLI currently runs catalog-selected images only.
 
 These obligations are set out in the [OpenDDE-v2 Community License, §§3–6](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/LICENSE-OpenDDE-v2.md#3-external-model-services-and-commissioned-research).
 
-## Install and run the release
+## Install in a Forge GPU session
 
-On a Linux GPU host with NVIDIA support for Docker, pull Aureka’s image and
-check that OpenDDE can see the GPU.
+Choose a GPU-enabled tool with a Linux x86_64 environment, Python 3.12–3.14
+with `venv` and pip, glibc 2.34 or newer, a C compiler and public internet access. Aureka’s v1.0.0
+kernel uses PyTorch 2.12 and CUDA 13.0. Check for an NVIDIA driver of at least
+580 and GPU compute capability of at least 8.0. Forge’s `base` tool is CPU-only.
+[Package metadata](https://pypi.org/project/opendde/2.0.0/) · [Kernel requirements](https://github.com/aurekaresearch/OpenDDE-Kernel/blob/v1.0.0/docs/INSTALLATION.md)
+
+The `tmol` environment is one candidate with GPU access, Python and a compiler.
+Its published qualification covers Tmol. An end-to-end OpenDDE run on a Forge
+container instance still needs verification. [Live tool record](https://www.ariax.bio/api/v1/forge/catalog/tmol)
+
+For a new session, set `GPU`, `GPU_TOOL` and `GPU_HOURS` to your chosen GPU,
+catalog tool and spending limit in GPU-hours. Keep the returned session ID in
+`SESSION` and project ID in `PROJECT`. For an existing session, use its IDs and
+a prepared GPU tool.
 
 ```sh
-docker pull aurekaresearch/opendde:v2
-docker run --rm --gpus all aurekaresearch/opendde:v2 opendde doctor
+ariax forge create --name opendde-v2 --gpu "$GPU" --tools "$GPU_TOOL" \
+  --max-gpu-hours "$GPU_HOURS" --wait --json
 ```
 
-Choose a checkpoint from Aureka’s v2.0.0 manifest and verify its SHA-256 after
-downloading it. The Docker guide shows where to put the common data, how to
-mount your data directory, and how to run the upstream example with `opendde pred`.
-[Release manifest](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/opendde/config/model_manifest.json) · [Docker installation and usage](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/docs/docker_installation.md)
+Run the following from your local shell. `forge_gpu` submits each command to GPU
+0 in the selected tool. Check the allocated GPU and driver before installing.
+
+```sh
+forge_gpu() {
+  ariax forge run "$SESSION" --tool "$GPU_TOOL" --gpus 0 --wait-ready \
+    --wait --wait-timeout 3900 --timeout-seconds 3600 -- "$@"
+}
+forge_gpu nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv,noheader
+```
+
+Install the release in its own environment under `/scratch`. Confirm that the
+installed PyTorch can allocate a CUDA tensor before downloading model data.
+
+```sh
+venv=/scratch/opendde-v2-venv
+forge_gpu python3 -m venv "$venv"
+forge_gpu "$venv/bin/python" -m pip install --no-cache-dir \
+  'opendde[gpu]==2.0.0' 'opendde-kernel==1.0.0' 'huggingface-hub==2.5.0'
+forge_gpu "$venv/bin/opendde" doctor
+forge_gpu "$venv/bin/python" -c 'import torch
+print(torch.cuda.get_device_name(0), torch.version.cuda, torch.ones(1, device="cuda").item())'
+```
+
+Download one checkpoint and the four common files from Aureka’s pinned Hugging
+Face release into scratch. The general checkpoint is `opendde_v2.pt`. To select
+the alternative, set `checkpoint=opendde_v2_co.pt` before this block. The
+manifest check verifies the selected file’s size and SHA-256.
+[Released checkpoints](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/opendde/config/model_manifest.json)
+
+```sh
+data=/scratch/opendde-v2-data
+checkpoint=${checkpoint:-opendde_v2.pt}
+weights="$data/checkpoints/v2/$checkpoint"
+forge_gpu env HF_HUB_OFFLINE=0 HF_HOME=/scratch/opendde-hf "$venv/bin/hf" download \
+  aurekaresearch/OpenDDE "checkpoints/v2/$checkpoint" common/components.cif \
+  common/components.cif.rdkit_mol.pkl common/release_date_cache.json \
+  common/obsolete_to_successor.json --revision e37b53cd1a703bb96a51daa48981126721768369 \
+  --local-dir "$data"
+forge_gpu "$venv/bin/python" -m opendde.config.model_manifest verify-checkpoint "$weights"
+```
+
+## Verify a prediction and retrieve it
+
+Save Aureka’s `tiny.json` example locally and stage it as an input. The example
+below requests one CUDA prediction with external searches disabled.
+[Upstream example input](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/README.md#running-your-first-prediction)
+
+```sh
+ariax forge inputs add "$SESSION" --file tiny.json --path opendde/tiny.json --wait-ready
+forge_gpu env OPENDDE_ROOT_DIR="$data" "$venv/bin/opendde" pred \
+  -i /inputs/opendde/tiny.json -o /workspace/opendde-v2 -n opendde_v2 \
+  --load_checkpoint_path "$weights" --device cuda --dtype bf16 --sample 1 --step 25 \
+  --use_msa false --use_template false --use_rna_msa false
+```
+
+For the upstream input named `tiny`, check the structure and confidence summary
+before finishing your session. Wait for compute release and a successful save,
+then retrieve the result from the project. The environment and weights in
+`/scratch` expire with the session.
+
+```sh
+result=/workspace/opendde-v2/tiny/seed_101/predictions
+forge_gpu test -s "$result/tiny_sample_0.cif"
+forge_gpu test -s "$result/tiny_summary_confidence_sample_0.json"
+ariax forge finish "$SESSION" --wait --json
+ariax forge download "$PROJECT" "$result/tiny_sample_0.cif" --dest ./tiny_sample_0.cif
+```
