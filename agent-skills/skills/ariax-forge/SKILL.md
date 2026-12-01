@@ -103,3 +103,5 @@ ariax storage suggest PROJECT --json          # inspect large/high-file-count di
 - Use `ariax forge cancel SESSION COMMAND_ID [--wait]` to cancel one command, `ariax forge limit SESSION --gpu-hours H` to edit a session cap, `ariax forge resume PROJECT --gpu GPU --wait` to reopen saved files (`--hydrate PATH` selects a subset; `--manifest FILE` stages multi-file input batches), and `ariax storage` / `ariax delete PROJECT --yes` to audit or clean up storage.
 
 **Deep references:** [outputs & file ops](outputs.md) · [storage & deletion](../../core/storage.md) · [recovery, holds & deletions](references/recovery.md) · [campaign recipes](references/campaign-recipes.md) · [custom code](references/custom-code.md) · [Adaptyv ordering](references/adaptyv-ordering.md)
+
+For OpenDDE v2 on customer-controlled compute, read the [installation and license notes](references/opendde-v2.md).
