@@ -30,15 +30,22 @@ These obligations are set out in the [OpenDDE-v2 Community License, §§3–6](h
 
 ## Install in a Forge GPU session
 
-Choose a GPU-enabled tool with a Linux x86_64 environment, Python 3.12–3.14
-with `venv` and pip, glibc 2.34 or newer, a C compiler and public internet access. Aureka’s v1.0.0
-kernel uses PyTorch 2.12 and CUDA 13.0. Check for an NVIDIA driver of at least
-580 and GPU compute capability of at least 8.0. Forge’s `base` tool is CPU-only.
-[Package metadata](https://pypi.org/project/opendde/2.0.0/) · [Kernel requirements](https://github.com/aurekaresearch/OpenDDE-Kernel/blob/v1.0.0/docs/INSTALLATION.md)
+OpenDDE predicts structures and generates masked backbones on its own. To assign
+amino acids to masked positions, Aureka describes a separate inverse-folding
+step. ProteinMPNN and SolubleMPNN are two choices. [OpenDDE design guide](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/docs/design.md#downstream-sequence-design-and-refolding)
 
-The `tmol` environment is one candidate with GPU access, Python and a compiler.
-Its published qualification covers Tmol. An end-to-end OpenDDE run on a Forge
-container instance still needs verification. [Live tool record](https://www.ariax.bio/api/v1/forge/catalog/tmol)
+If your workflow uses ProteinMPNN, set `GPU_TOOL=proteinmpnn` to try both steps
+in a single Forge GPU tool. Forge provides the `proteinmpnn` command and its
+weights at `/models/proteinmpnn`. Run that command with the image’s own Python.
+Install OpenDDE separately in scratch as shown below. For OpenDDE prediction
+alone, `tmol` is another candidate with Python 3.12 and a compiler. OpenDDE v2
+still needs a live container check in either environment. [ProteinMPNN guide](../tools/mpnn.md) · [Live ProteinMPNN catalog](https://www.ariax.bio/api/v1/forge/catalog/proteinmpnn)
+
+Choose a Linux x86_64 GPU environment with `venv` and pip, glibc 2.34 or newer,
+a C compiler and public internet access. OpenDDE v2 needs Python 3.12–3.14.
+Aureka’s v1.0.0 kernel uses PyTorch 2.12 and CUDA 13.0. Check for an NVIDIA
+driver of at least 580 and GPU compute capability of at least 8.0. Forge’s
+`base` tool is CPU-only. [Package metadata](https://pypi.org/project/opendde/2.0.0/) · [Kernel requirements](https://github.com/aurekaresearch/OpenDDE-Kernel/blob/v1.0.0/docs/INSTALLATION.md)
 
 For a new session, set `GPU`, `GPU_TOOL` and `GPU_HOURS` to your chosen GPU,
 catalog tool and spending limit in GPU-hours. Keep the returned session ID in
@@ -61,12 +68,22 @@ forge_gpu() {
 forge_gpu nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv,noheader
 ```
 
-Install the release in its own environment under `/scratch`. Confirm that the
-installed PyTorch can allocate a CUDA tensor before downloading model data.
+The ProteinMPNN image ships PyTorch 2.2.1 with CUDA 12.1. For this tool,
+bootstrap a separate Python 3.13 for OpenDDE in `/scratch`. For a tool already
+running Python 3.12–3.14, use its interpreter to create the isolated environment.
+Confirm a CUDA tensor allocation succeeds before downloading model data.
 
 ```sh
 venv=/scratch/opendde-v2-venv
-forge_gpu python3 -m venv "$venv"
+if [ "$GPU_TOOL" = proteinmpnn ]; then
+  bootstrap=/scratch/opendde-v2-bootstrap
+  forge_gpu python3 -m venv "$bootstrap"
+  forge_gpu "$bootstrap/bin/python" -m pip install --no-cache-dir 'uv==0.13.6'
+  forge_gpu env UV_PYTHON_INSTALL_DIR=/scratch/opendde-python UV_CACHE_DIR=/scratch/opendde-uv \
+    "$bootstrap/bin/uv" venv --python 3.13 --seed "$venv"
+else
+  forge_gpu python3 -m venv "$venv"
+fi
 forge_gpu "$venv/bin/python" -m pip install --no-cache-dir \
   'opendde[gpu]==2.0.0' 'opendde-kernel==1.0.0' 'huggingface-hub==2.5.0'
 forge_gpu "$venv/bin/opendde" doctor
