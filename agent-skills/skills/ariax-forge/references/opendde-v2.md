@@ -134,7 +134,14 @@ prediction with external searches disabled.
 ```
 
 ```sh
-ariax forge inputs add "$SESSION" --file tiny.json --path opendde/tiny.json --wait-ready
+ariax forge inputs add "$SESSION" --file tiny.json --path opendde/tiny.json --wait-ready --json
+```
+
+Set `INPUT_ID` to the returned `input_id`. The upload can return while Forge
+is still staging the file. Check `ariax forge inputs status "$SESSION" "$INPUT_ID" --json`
+and start the prediction once its state is `ready`.
+
+```sh
 forge_gpu env USER=forge TRITON_CACHE_DIR=/scratch/opendde-triton \
   OPENDDE_KERNEL=1 OPENDDE_ROOT_DIR="$data" "$venv/bin/opendde" pred \
   -i /inputs/opendde/tiny.json -o /workspace/opendde-v2 -n opendde_v2 \
