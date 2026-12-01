@@ -1,8 +1,9 @@
 # OpenDDE v2 on a Forge GPU
 
 Install Aureka’s released Python package in your Forge GPU environment and
-download the checkpoint you choose directly from Aureka. Forge supplies the
-container. You control the installation, the inputs and each prediction.
+download your chosen checkpoint directly from Aureka. A stock Forge GPU
+environment supplies the operating system and GPU access. You control the
+installation, inputs and predictions.
 
 ## License notes
 
@@ -34,12 +35,10 @@ OpenDDE predicts structures and generates masked backbones on its own. To assign
 amino acids to masked positions, Aureka describes a separate inverse-folding
 step. ProteinMPNN and SolubleMPNN are two choices. [OpenDDE design guide](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/docs/design.md#downstream-sequence-design-and-refolding)
 
-If your workflow uses ProteinMPNN, set `GPU_TOOL=proteinmpnn` to try both steps
-in a single Forge GPU tool. Forge provides the `proteinmpnn` command and its
-weights at `/models/proteinmpnn`. Run that command with the image’s own Python.
-Install OpenDDE separately in scratch as shown below. For OpenDDE prediction
-alone, `tmol` is another candidate with Python 3.12 and a compiler. OpenDDE v2
-still needs a live container check in either environment. [ProteinMPNN guide](../tools/mpnn.md) · [Live ProteinMPNN catalog](https://www.ariax.bio/api/v1/forge/catalog/proteinmpnn)
+To use both tools in one session, choose `GPU_TOOL=proteinmpnn`. Forge provides
+the native `proteinmpnn` command and its weights at `/models/proteinmpnn`.
+Run ProteinMPNN with its bundled Python and install OpenDDE in its own
+environment under `/scratch`. OpenDDE v2 still needs a live container check. [ProteinMPNN guide](../tools/mpnn.md) · [Live ProteinMPNN catalog](https://www.ariax.bio/api/v1/forge/catalog/proteinmpnn)
 
 Choose a Linux x86_64 GPU environment with `venv` and pip, glibc 2.34 or newer,
 a C compiler and public internet access. OpenDDE v2 needs Python 3.12–3.14.
@@ -47,18 +46,22 @@ Aureka’s v1.0.0 kernel uses PyTorch 2.12 and CUDA 13.0. Check for an NVIDIA
 driver of at least 580 and GPU compute capability of at least 8.0. Forge’s
 `base` tool is CPU-only. [Package metadata](https://pypi.org/project/opendde/2.0.0/) · [Kernel requirements](https://github.com/aurekaresearch/OpenDDE-Kernel/blob/v1.0.0/docs/INSTALLATION.md)
 
-For a new session, set `GPU`, `GPU_TOOL` and `GPU_HOURS` to your chosen GPU,
-catalog tool and spending limit in GPU-hours. Keep the returned session ID in
-`SESSION` and project ID in `PROJECT`. For an existing session, use its IDs and
-a prepared GPU tool.
+For a new session, set `GPU` to your GPU choice and `GPU_HOURS` to your
+spending limit in GPU-hours. The CLI selects the workspace type automatically.
+Choosing `proteinmpnn` can also provision a Full VM. Keep the returned session
+ID in `SESSION` and project ID in `PROJECT`. For an existing session, use its
+IDs and a prepared GPU tool.
 
 ```sh
-ariax forge create --name opendde-v2 --gpu "$GPU" --tools "$GPU_TOOL" \
+GPU_TOOL=proteinmpnn
+ariax forge create --name opendde-v2 --gpu "$GPU" --gpu-count 1 --tools "$GPU_TOOL" \
   --max-gpu-hours "$GPU_HOURS" --wait --json
 ```
 
-Run the following from your local shell. `forge_gpu` submits each command to GPU
-0 in the selected tool. Check the allocated GPU and driver before installing.
+To release an unused session that is still provisioning, run
+`ariax forge close "$SESSION" --wait`. Once the tool is ready, use the following
+local shell function to run commands on GPU 0. Check the driver and the native
+ProteinMPNN CUDA environment before installing OpenDDE.
 
 ```sh
 forge_gpu() {
@@ -66,6 +69,7 @@ forge_gpu() {
     --wait --wait-timeout 3900 --timeout-seconds 3600 -- "$@"
 }
 forge_gpu nvidia-smi --query-gpu=name,driver_version,compute_cap --format=csv,noheader
+forge_gpu python3 -c 'import torch; print(torch.__version__, torch.version.cuda, torch.ones(1, device="cuda").item())'
 ```
 
 The ProteinMPNN image ships PyTorch 2.2.1 with CUDA 12.1. For this tool,
@@ -111,9 +115,18 @@ forge_gpu "$venv/bin/python" -m opendde.config.model_manifest verify-checkpoint 
 
 ## Verify a prediction and retrieve it
 
-Save Aureka’s `tiny.json` example locally and stage it as an input. The example
-below requests one CUDA prediction with external searches disabled.
+Save this nine-residue control as `tiny.json` on your local machine. It uses
+Aureka’s example sequence and seed. The command below requests one CUDA
+prediction with external searches disabled.
 [Upstream example input](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/README.md#running-your-first-prediction)
+
+```json
+[{
+  "name": "tiny",
+  "modelSeeds": [101],
+  "sequences": [{"proteinChain": {"sequence": "ACDEFGHIK", "count": 1}}]
+}]
+```
 
 ```sh
 ariax forge inputs add "$SESSION" --file tiny.json --path opendde/tiny.json --wait-ready
