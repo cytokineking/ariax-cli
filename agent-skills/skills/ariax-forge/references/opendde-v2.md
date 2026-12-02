@@ -7,6 +7,8 @@ the CUDA 13 runtime for OpenDDE. You control the installation, inputs and
 predictions. Aureka also publishes a Docker image for environments where you
 control the container runtime. [Aureka’s OpenDDE v2 release](https://github.com/aurekaresearch/OpenDDE/releases/tag/v2.0.0)
 
+For antibody redesign, follow the [MR1/EGFRvIII worked example](#worked-mr1-cdr-h3-redesign-for-egfrviii) after installation.
+
 ## License notes
 
 - **Attribution.** If OpenDDE materially helped design, optimize, or select a
@@ -40,8 +42,8 @@ step. ProteinMPNN and SolubleMPNN are two choices. [OpenDDE design guide](https:
 To use both tools in one session, select `proteinmpnn-cu13`. Forge provides
 the native `proteinmpnn` command and its weights at `/models/proteinmpnn`.
 Run ProteinMPNN with its bundled Python and install OpenDDE in its own
-environment under `/scratch`. The worked example uses one A100 80 GB GPU to
-predict a nine-residue structure and score its input sequence. [ProteinMPNN guide](../tools/mpnn.md)
+environment under `/scratch`. The nine-residue control and the
+[worked MR1/EGFRvIII redesign](#worked-mr1-cdr-h3-redesign-for-egfrviii) use one A100 80 GB GPU. [ProteinMPNN guide](../tools/mpnn.md)
 
 Choose a Linux x86_64 GPU environment with `venv` and pip, glibc 2.34 or newer,
 a C compiler and public internet access. OpenDDE v2 needs Python 3.12–3.14.
@@ -254,3 +256,141 @@ fresh output directory so the earlier files remain available. Forge resumes the
 project files and leaves any new prediction to your explicit command. When done,
 run `ariax forge finish "$SESSION" --wait --json` and check the final save and
 resource release.
+
+## Worked MR1 CDR-H3 redesign for EGFRvIII
+
+Start with [the installation above](#install-in-a-forge-gpu-session) on one
+A100 80 GB using `proteinmpnn-cu13` and the general checkpoint. Keep the
+session open. The nine-residue control above is optional. This example
+redesigns five positions in the heavy-chain CDR-H3 of the MR1 variable
+fragment in complex with the deposited 12-residue EGFRvIII junction peptide.
+[RCSB 1I8K](https://www.rcsb.org/structure/1I8K) · [Structure paper](https://doi.org/10.1006/jmbi.2001.4628)
+
+### Prepare the 1I8K inputs
+
+Run the commands from your local shell with `SESSION`, `PROJECT`, `venv`,
+`data`, and `forge_gpu` set by the installation steps. Use `jq` to locate the
+[packaged helper](../scripts/opendde-v2-egfrviii.py) from the installed CLI.
+Have Forge fetch the public structure from RCSB and upload the helper.
+
+```sh
+helper=$(ariax skills forge --reference opendde-v2-egfrviii --read --json | jq -er '.data.path')
+REF_ID=$(ariax forge inputs add "$SESSION" --url https://files.rcsb.org/download/1I8K.cif \
+  --path opendde-egfrviii/1I8K.cif --wait-ready --json | jq -er '.data.input_id')
+HELPER_ID=$(ariax forge inputs add "$SESSION" --file "$helper" \
+  --path opendde-egfrviii/example.py --wait-ready --json | jq -er '.data.input_id')
+ariax forge inputs status "$SESSION" "$REF_ID" --json
+ariax forge inputs status "$SESSION" "$HELPER_ID" --json
+```
+
+Wait until both inputs report `ready`. The helper reads the full polymer
+sequences and uses 1-based mmCIF `label_seq_id` for positions. It maps 1I8K
+chains B (VH), A (VL) and C (peptide) to OpenDDE chains H, L and A. It removes
+the terminal `IEGR` from the VH and replaces `YSSTS` at H:100–104 with `XXXXX`.
+The backbone input includes an 8 Å distance hint from the heavy chain to
+peptide positions 3, 9 and 10. The junction glycine at peptide position 5 stays
+in the input sequence. The helper saves the mapping and source SHA-256 alongside
+the native and masked inputs. [Aureka’s design guide](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/docs/design.md)
+
+```sh
+work=/workspace/opendde-egfrviii
+remote_helper=/inputs/opendde-egfrviii/example.py
+forge_gpu "$venv/bin/python" "$remote_helper" prepare
+```
+
+### Sample the masked backbone and design sequences
+
+Download and verify `opendde_v2_co.pt` for masked generation. The general
+`opendde_v2.pt` installed above is used for the refolds. Both stages share the
+same four common files from the pinned release.
+[Aureka’s checkpoint release](https://huggingface.co/aurekaresearch/OpenDDE/tree/e37b53cd1a703bb96a51daa48981126721768369)
+
+```sh
+co="$data/checkpoints/v2/opendde_v2_co.pt"
+forge_gpu env HF_HUB_OFFLINE=0 HF_HOME=/scratch/opendde-hf "$venv/bin/hf" download \
+  aurekaresearch/OpenDDE checkpoints/v2/opendde_v2_co.pt \
+  --revision e37b53cd1a703bb96a51daa48981126721768369 --local-dir "$data"
+forge_gpu "$venv/bin/python" -m opendde.config.model_manifest verify-checkpoint "$co"
+
+predict_mr1() {
+  forge_gpu env USER=forge TRITON_CACHE_DIR=/scratch/opendde-triton \
+    OPENDDE_KERNEL=1 OPENDDE_ROOT_DIR="$data" "$venv/bin/opendde" pred \
+    -i "$1" -o "$2" -n opendde_v2 --load_checkpoint_path "$3" \
+    --device cuda --dtype bf16 --sample 1 --step 200 --cycle 10 \
+    --use_msa false --use_template false --use_rna_msa false
+}
+predict_mr1 "$work/design-input.json" "$work/backbone" "$co"
+forge_gpu "$venv/bin/python" "$remote_helper" mpnn-input
+```
+
+The helper checks that the five masked residues contain `UNK` backbones, then
+writes a PDB for ProteinMPNN with the original residue labels at those positions.
+The ProteinMPNN plan fixes the rest of VH, all of VL, and the peptide. It
+samples two sequences with `v_48_020` at temperature 0.3. The helper checks
+that changes are within the mask and keeps unique changed sequences for refolding.
+
+```sh
+mpnn="$work/proteinmpnn"
+forge_gpu mpnn-prepare --pdb "$mpnn/input-backbone.pdb" --plan "$mpnn/plan.json" \
+  --out "$mpnn/prepared"
+forge_gpu proteinmpnn --prepared "$mpnn/prepared" --model_name v_48_020 \
+  --seed 7 --num_seq_per_target 2 --batch_size 1 --sampling_temp 0.3 \
+  --save_score 1 --save_probs 1 --out_folder "$mpnn/design"
+forge_gpu mpnn-check --prepared "$mpnn/prepared" --output "$mpnn/design" \
+  --family protein --mode design --report "$mpnn/design/check.json"
+forge_gpu "$venv/bin/python" "$remote_helper" refold-inputs
+```
+
+### Refold the native sequence and variants
+
+The refold input contains the native MR1 sequence as a control plus the new
+sequences. All jobs start from sequence alone, without distance constraints,
+MSAs, structural templates, or coordinates from the sampled backbone. The
+helper checks the output sequences and compares the peptide Cα coordinates to
+1I8K after aligning the observed antibody Cα atoms outside the mask.
+
+```sh
+predict_mr1 "$work/refold-input.json" "$work/refold" "$data/checkpoints/v2/opendde_v2.pt"
+forge_gpu "$venv/bin/python" "$remote_helper" report
+```
+
+One run produced the following results. The same workflow can produce different
+sequences and scores on a fresh run. The peptide RMSD uses the ten observed
+peptide Cα atoms after aligning 220 antibody Cα atoms. Treat the scores and
+RMSDs as model confidence and agreement with 1I8K. Binding and specificity
+require experimental measurements. [Aureka’s confidence implementation](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/opendde/model/sample_confidence.py) · [Chain order in v2](https://github.com/aurekaresearch/OpenDDE/blob/v2.0.0/opendde/data/core/parser.py#L1659-L1715)
+
+| Refold | VH substitutions | VH–peptide ipTM | VL–peptide ipTM | Peptide Cα RMSD (Å) |
+| --- | --- | ---: | ---: | ---: |
+| Native MR1 | None | 0.927 | 0.874 | 0.707 |
+| Candidate 1 | Y100Q, S101N, S102P, T103K | 0.877 | 0.838 | 0.651 |
+| Candidate 2 | Y100K, S101D, T103R | 0.923 | 0.866 | 0.610 |
+
+### Save, finish, and retrieve
+
+Wait for sync to return `saved`, then finish. Confirm the finish receipt reports
+`completed`, `saved`, and `released`. Download the checksum list from the project
+and use it to retrieve the input JSON, masked structure, ProteinMPNN report,
+variant FASTA, refold structures, their native confidence JSON, and `results.json`.
+
+```sh
+ariax forge sync "$SESSION" --wait --wait-timeout 240 --json
+ariax forge finish "$SESSION" --timeout-seconds 300 --wait --wait-timeout 550 --json
+ariax forge files "$PROJECT" --path "$work" --recursive --json
+
+(
+  set -e
+  mkdir -p ./mr1-results
+  cd ./mr1-results
+  ariax forge download "$PROJECT" "$work/SHA256SUMS" --dest ./SHA256SUMS
+  while read -r digest path; do
+    mkdir -p "$(dirname "$path")"
+    ariax forge download "$PROJECT" "$work/$path" --dest "./$path"
+  done < SHA256SUMS
+  if command -v sha256sum >/dev/null; then
+    sha256sum -c SHA256SUMS
+  else
+    shasum -a 256 -c SHA256SUMS
+  fi
+)
+```

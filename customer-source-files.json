@@ -82,6 +82,7 @@
   "agent-skills/skills/ariax-forge/references/science-checks.md",
   "agent-skills/skills/ariax-forge/scripts/boltz2-affinity-check.py",
   "agent-skills/skills/ariax-forge/scripts/freebindcraft-preflight.py",
+  "agent-skills/skills/ariax-forge/scripts/opendde-v2-egfrviii.py",
   "agent-skills/skills/ariax-forge/tools/absolute-stability.md",
   "agent-skills/skills/ariax-forge/tools/absolute-stability/assets.md",
   "agent-skills/skills/ariax-forge/tools/af2.md",

@@ -578,6 +578,21 @@ function checkPhase6Surface() {
     fail('phase6-discover', `discover VHH check failed: ${err.message}`);
   }
 
+  // A customer-installed model must lead to a readable guide, including offline.
+  try {
+    const { data } = JSON.parse(runCli([
+      'discover', '--query', 'OpenDDE v2 antibody design', '--json',
+      '--base-url', 'http://127.0.0.1:1', '--allow-custom-origin', '--timeout', '1000',
+    ]));
+    const [command, ...args] = data.forge_guides[0].next_command.split(' ');
+    if (data.recommended_execution !== 'forge' || command !== 'ariax'
+        || JSON.parse(runCli(args)).data.id !== 'opendde-v2') {
+      fail('guide-resolution', 'OpenDDE v2 discovery must open its bundled Forge guide.');
+    }
+  } catch (err) {
+    fail('guide-resolution', `OpenDDE v2 discover-to-guide check failed: ${err.message}`);
+  }
+
   // 8g. Clean EPIPE exit when downstream consumer closes stdout early
   const epipeCheck = spawnSync(
     'sh',

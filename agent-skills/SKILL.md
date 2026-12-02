@@ -7,7 +7,7 @@ description: Route protein design, structure prediction, and molecular workflows
 
 1. **Discover first (no auth needed):** Run `ariax discover --query "<goal>" --json` to pick between a **managed protocol** and **Forge**, then read only the selected guide:
    - Managed: `ariax skills PROTOCOL --read --json` and `ariax skills --reference managed-projects --read --json`
-   - Forge: `ariax forge catalog --tool TOOL --with-guide --json` and `ariax skills forge --read --json`
+   - Forge: follow the matching `forge_guides` or `forge_tools` entry's `next_command`, then read `ariax skills forge --read --json` for session operations.
 2. **Managed vs. Forge:**
    - **Managed project** (`bindcraft2`, `boltzgen`, `pxdesign`, `bindcraft-v1.5`, `esmfold2-pipeline`): turnkey binder design with automatic compute, artifacts, and cleanup.
    - **Forge** (`ariax forge`): interactive GPU/CPU sessions for structure prediction, inverse folding, scoring/QC, search, or custom multi-stage pipelines — you manage commands, syncs, and session closure.

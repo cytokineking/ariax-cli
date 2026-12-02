@@ -95,7 +95,26 @@ const FORGE_LIFECYCLE_RE = /\b(session|sessions|workspace|scratch|limit|cancel|p
 const FORGE_ONLY_RE = /\b(fold|refold|predict|prediction|structure prediction|dock|docking|affinity|ic50|pic50|mpnn|abmpnn|inverse fold|sequence design|sequence optimization|stability|ddg|thermostability|ipsae|scoring|score|qc|humanness|humanize|humanization|numbering|imgt|kabat|chothia|developability|foldseek|msa|mmseqs|search|cluster|custom|pipeline|multi-stage|rfd3|rfd4|rfdiffusion|rfantibody|boltz2|boltz-2|protenix|chai|af2|alphafold|esmfold|esm-c|mol1|mol-1|immunebuilder|fampnn|caliby|spurs|motif|enzyme|dna|rna|nucleic)\b/i;
 const MANAGED_FRIENDLY_RE = /\b(binder|miniprotein|peptide|cyclic|nanobody|nanobodies|vhh|antibody|de novo|design|campaign|bindcraft|boltzgen|pxdesign)\b/i;
 const VHH_NANOBODY_RE = /\b(nanobody|nanobodies|vhh|single[- ]domain antibody)\b/i;
-const ANTIBODY_RE = /\b(nanobody|nanobodies|vhh|antibody|cdr|fab|scfv|ig)\b/i;
+const ANTIBODY_RE = /\b(nanobody|nanobodies|vhh|antibod(?:y|ies)|cdr(?:[- ]?[hl]\d)?s?|fab|scfv|ig)\b/i;
+
+// Customers install OpenDDE v2 themselves. Its guide is bundled with the CLI,
+// while forge_tools contains selectors a customer can request from the catalog.
+const OPENDDE_GUIDE = {
+  id: 'opendde-v2',
+  summary: 'Install OpenDDE v2 on Forge with proteinmpnn-cu13. Includes a worked antibody CDR redesign and refolding example.',
+  next_command: 'ariax skills forge --tool opendde-v2 --read --json',
+};
+const OPENDDE_NAME_RE = /\bopen[- ]?dde(?:[- ]?(?:v(?:ersion)?\s*)?(\d+)(?:\.\d+)*)?\b/i;
+
+function matchesOpenDdeGuide(query, task, modality, nameMatch) {
+  if (task && !['antibodies', 'binder-design', 'sequence-optimization', 'molecular-prediction'].includes(task)) return false;
+  if (modality && !['antibody', 'antibodies', 'protein', 'peptide', 'fab', 'scfv', 'cdr', 'vhh', 'nanobody'].includes(modality)) return false;
+  if (/\b(harness|preview)\b/i.test(query)) return false;
+  if (nameMatch) return !nameMatch[1] || nameMatch[1] === '2';
+
+  const antibody = task === 'antibodies' || ANTIBODY_RE.test(`${query} ${modality || ''}`);
+  return antibody && (/\b(?:re)?design(?:s|ing)?\b/i.test(query) || task === 'binder-design' || (!query && task === 'antibodies'));
+}
 
 function inferRecommendedProjectType(combined, topManagedId) {
   if (!combined) return null;
@@ -467,7 +486,13 @@ export async function run(ctx) {
     tool, tier, summary, ...(superseded_by ? { superseded_by } : {}), gpu, min_vram_gib, modalities, next_command,
   }));
 
-  const routing = recommendExecution({
+  const openDdeName = OPENDDE_NAME_RE.exec(query || '');
+  const includeGuide = wantForge && matchesOpenDdeGuide(query || '', task, modality, openDdeName);
+  const preferGuide = includeGuide && Boolean(openDdeName);
+  const routing = preferGuide ? {
+    recommended_execution: 'forge',
+    rationale: 'Follow the bundled OpenDDE v2 guide to install the released model in your Forge session.',
+  } : recommendExecution({
     execution,
     query,
     task,
@@ -480,8 +505,9 @@ export async function run(ctx) {
   const payload = {
     data: {
       recommended_execution: routing.recommended_execution,
-      ...(recommendedProjectType ? { recommended_project_type: recommendedProjectType } : {}),
+      ...(recommendedProjectType && !preferGuide ? { recommended_project_type: recommendedProjectType } : {}),
       rationale: routing.rationale,
+      ...(includeGuide ? { forge_guides: [OPENDDE_GUIDE] } : {}),
       managed_protocols: managedOut,
       forge_tools: forgeOut,
     },
@@ -503,6 +529,11 @@ export async function run(ctx) {
 
   printData(`Recommended execution: ${routing.recommended_execution}`);
   printData(`Rationale: ${routing.rationale}`);
+  if (includeGuide) {
+    printData('');
+    printData(`Forge guide: ${OPENDDE_GUIDE.summary}`);
+    printData(OPENDDE_GUIDE.next_command);
+  }
   if (managedOut.length) {
     printData('');
     printData('Managed protocols:');
@@ -519,7 +550,7 @@ export async function run(ctx) {
       forgeOut.map((t) => [t.tool, t.tier, t.min_vram_gib ?? '-', t.summary]),
     );
   }
-  if (!managedOut.length && !forgeOut.length) {
+  if (!managedOut.length && !forgeOut.length && !includeGuide) {
     printData('No matching protocols or Forge tools found.');
   }
   if (hiddenExperimental || hiddenLegacy) {
