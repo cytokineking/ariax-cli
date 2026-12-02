@@ -270,14 +270,14 @@ fragment in complex with the deposited 12-residue EGFRvIII junction peptide.
 
 Run the commands from your local shell with `SESSION`, `PROJECT`, `venv`,
 `data`, and `forge_gpu` set by the installation steps. Use `jq` to locate the
-[packaged helper](../scripts/opendde-v2-egfrviii.py) from the installed CLI.
+[packaged helper](../tools/examples/opendde-v2/egfrviii.py) from the installed CLI.
 Have Forge fetch the public structure from RCSB and upload the helper.
 
 ```sh
-helper=$(ariax skills forge --reference opendde-v2-egfrviii --read --json | jq -er '.data.path')
+example_dir=$(ariax skills forge --tool opendde-v2 --json | jq -er '.data.examples["opendde-v2"]')
 REF_ID=$(ariax forge inputs add "$SESSION" --url https://files.rcsb.org/download/1I8K.cif \
   --path opendde-egfrviii/1I8K.cif --wait-ready --json | jq -er '.data.input_id')
-HELPER_ID=$(ariax forge inputs add "$SESSION" --file "$helper" \
+HELPER_ID=$(ariax forge inputs add "$SESSION" --file "$example_dir/egfrviii.py" \
   --path opendde-egfrviii/example.py --wait-ready --json | jq -er '.data.input_id')
 ariax forge inputs status "$SESSION" "$REF_ID" --json
 ariax forge inputs status "$SESSION" "$HELPER_ID" --json

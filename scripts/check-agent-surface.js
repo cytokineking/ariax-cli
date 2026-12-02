@@ -585,9 +585,10 @@ function checkPhase6Surface() {
       '--base-url', 'http://127.0.0.1:1', '--allow-custom-origin', '--timeout', '1000',
     ]));
     const [command, ...args] = data.forge_guides[0].next_command.split(' ');
-    if (data.recommended_execution !== 'forge' || command !== 'ariax'
-        || JSON.parse(runCli(args)).data.id !== 'opendde-v2') {
-      fail('guide-resolution', 'OpenDDE v2 discovery must open its bundled Forge guide.');
+    const guide = JSON.parse(runCli(args)).data;
+    if (data.recommended_execution !== 'forge' || command !== 'ariax' || guide.id !== 'opendde-v2'
+        || !fs.statSync(path.join(guide.examples[guide.id], 'egfrviii.py')).isFile()) {
+      fail('guide-resolution', 'OpenDDE v2 discovery must open the guide and its packaged antibody example.');
     }
   } catch (err) {
     fail('guide-resolution', `OpenDDE v2 discover-to-guide check failed: ${err.message}`);
