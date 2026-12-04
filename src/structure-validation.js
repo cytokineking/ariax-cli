@@ -89,6 +89,19 @@ export function metadataSequenceError(residues) {
     ? 'Polymer metadata must contain one known residue at each consecutive canonical position starting at 1.' : null;
 }
 
+export const BOLTZGEN_SEQUENCE_FAILURE = 'BoltzGen requires a populated _entity_poly_seq loop for each polymer target. Supply entity_id, num and mon_id rows with one monomer per consecutive polymer position, starting at 1.';
+
+/**
+ * BoltzGen reads _entity_poly_seq before it applies the target selection.
+ * @param {Array<{headers: string[], rows: string[][], incompleteTokenCount?: number}>} loops
+ */
+export function boltzgenCifSequenceError(loops) {
+  const table = loops.find(loop => loop.headers.includes('_entity_poly_seq.entity_id'));
+  if (!table?.rows.length || table.incompleteTokenCount) return BOLTZGEN_SEQUENCE_FAILURE;
+  const required = ['_entity_poly_seq.num', '_entity_poly_seq.mon_id'];
+  return required.every(header => table.headers.includes(header)) ? null : BOLTZGEN_SEQUENCE_FAILURE;
+}
+
 /**
  * Compatibility fence for deployed ESMFold2 runtimes with the author fallback
  * bug. Remove only after every selectable runtime preserves missing label slots.

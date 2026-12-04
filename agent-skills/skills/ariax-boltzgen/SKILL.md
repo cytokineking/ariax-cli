@@ -41,7 +41,7 @@ volume; `budget` (`1..num_designs`) is the quality-and-diversity final set size
 
 - Masks use commas, `..` inclusive ranges, and `all` (e.g., `{"id": "A", "binding": "5..7,13", "not_binding": "30..40"}`). Never use `-` or chain prefixes inside masks; never overlap `binding` and `not_binding`.
 - **mmCIF:** uses `label_asym_id` chain IDs and absolute `label_seq_id` positions (avoid solvent label chains).
-- **PDB:** first observed residue maps to canonical `1` (the CLI reports shifts). Gapped PDBs without `SEQRES` or gapped mmCIFs without polymer metadata are rejected — repair or supply complete mmCIF metadata rather than guessing across gaps.
+- **PDB:** first observed residue maps to canonical `1` (the CLI reports shifts). Gapped PDBs require `SEQRES`. Every target mmCIF requires a populated `_entity_poly_seq` loop consistent with the observed polymer residues, including chains with no gaps.
 
 ## Validate, submit & outputs
 

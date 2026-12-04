@@ -1,5 +1,5 @@
 import { EXIT } from './exit-codes.js';
-import { pxSequenceMappingError, effectiveSelectorsError, structureRecordsError, metadataSequenceError, esmfold2RegisterCompatibilityError } from './structure-validation.js';
+import { boltzgenCifSequenceError, pxSequenceMappingError, effectiveSelectorsError, structureRecordsError, metadataSequenceError, esmfold2RegisterCompatibilityError } from './structure-validation.js';
 
 const AA3_TO_1 = {
   ALA: 'A', ARG: 'R', ASN: 'N', ASP: 'D', CYS: 'C', GLN: 'Q', GLU: 'E',
@@ -1156,6 +1156,10 @@ export async function prepareStructureInput({ spec, text, targetFilename, prompt
   if (protocol === 'bindcraft') {
     validateBindCraft(prepared, view, chains);
   } else if (protocol === 'boltzgen') {
+    if (parsed.format === 'cif') {
+      const issue = boltzgenCifSequenceError(parsed.cif.parsed.loops);
+      if (issue) throw invalid(issue);
+    }
     validateBoltzGen(prepared, view, chains, messages);
   } else if (protocol === 'pxdesign') {
     validatePxResidues(prepared, view, chains);
