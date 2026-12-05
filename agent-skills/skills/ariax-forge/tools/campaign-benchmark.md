@@ -49,9 +49,11 @@ GPUs (`--gpus 0,1`; observed devices exposed 46,068–49,140 MiB each). A single
 ≥ 96 GB GPU (such as RTX 6000 Pro, H200, B200, or B300) also meets
 `mmseqs2-uniref90`'s ≥ 88 GiB total VRAM floor with `--gpus 0`, while single
 32–80 GB GPUs remain below the total VRAM requirement. The profile calls for
-110 GiB usable RAM, eight CPUs, 256 GiB tool disk and 512 GiB usable staging
-space; use the current catalog for asset preparation and search resource
-requirements. The report consumer needs Python 3; `qc.py` uses Gemmi 0.7.3 in
+110 GiB usable RAM and eight CPUs; catalog disk admission reserves `219 GiB`
+(`106 GiB` `base` scratch plus `111 GiB` `mmseqs2-uniref90` and `2 GiB`
+`design-qc`). Pass `--min-disk-gib` (total session disk: `113 GiB` tools +
+desired scratch) if your benchmark needs >100 GiB scratch; use the current
+catalog for asset preparation and search resource requirements. The report consumer needs Python 3; `qc.py` uses Gemmi 0.7.3 in
 `design-qc`.
 
 After the registered inputs and selected tools are ready:

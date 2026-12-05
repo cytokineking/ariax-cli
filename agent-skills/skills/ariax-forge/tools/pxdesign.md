@@ -76,10 +76,11 @@ Run inside an authorized Forge GPU session. Require host `available` and each se
 tool `ready`; inspect actual devices, allowed CPU IDs and free disk. Set
 `ALLOWED_CPUS` to eight actual allowed CPU IDs from that host inventory and use
 the explicit in-container `taskset` prefix; OMP threads do not limit JAX startup
-threads. Catalog admission requires 48 GiB per device, eight CPUs and 250 GiB
-disk, with no fixed RAM floor. The larger H100 profile used 100 GiB RAM and
-required at least 600 GiB initially usable free disk for preparation and full
-restoration. Smaller resource envelopes are not established by small examples.
+threads. Catalog admission requires 48 GiB VRAM per device, eight CPUs, and
+99 GiB disk for `pxdesign`'s image, weights, and staging (`205 GiB` total
+session disk with `base`'s 106 GiB scratch floor), with no fixed RAM floor. The
+larger H100 qualification profile used 100 GiB RAM; smaller GPU/CPU/RAM
+envelopes are not established by small examples.
 Check reported device memory against the floor; do not add device memory together.
 
 Set `TASK_YAML` and `TARGET_CIF` to your prepared local input files. Stage them,

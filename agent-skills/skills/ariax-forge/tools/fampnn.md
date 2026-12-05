@@ -123,7 +123,8 @@ replayed. Public unmodified weights can be prepared again from the recorded sour
 revision, layout and upstream model card.
 
 The measured profile uses one L40 with 49,140 MiB VRAM. The catalog floor is
-47.9 GiB per GPU, two CPUs and 25 GiB payload storage, with no fixed RAM floor.
+47.9 GiB per GPU, two CPUs, and 12 GiB tool disk (`118 GiB` total session disk
+with `base`'s 106 GiB scratch floor), with no fixed RAM floor.
 Observed memory alone does not establish smaller-device support for the wider
 inputs below. An eight-GiB allowance applies only to the original small examples;
 use the selected catalog’s admission requirements for scheduling.

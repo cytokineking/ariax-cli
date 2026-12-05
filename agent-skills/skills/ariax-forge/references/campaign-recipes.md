@@ -71,14 +71,19 @@ Keep API/registry/R2 credentials outside workloads, argv, logs and saved source;
 use the existing grant/transfer path and named shared assets.
 
 The joined BoltzGen/Protenix example requests one H100-class GPU, 100 GiB RAM,
-eight CPUs and 250 GiB disk. Protenix requires 48 GiB VRAM and has no fixed
-catalog RAM floor; the 100-GiB request is an example allocation, not a measured minimum.
-Assess all selected tools and the actual input size before creation; this request
-does not establish a smaller BoltzGen hardware minimum. Set `GPU` from current
-pricing/availability and `GPU_HOURS` from the approved total limit:
+and eight CPUs; Forge automatically reserves `236 GiB` disk (`106 GiB` `base`
+for >=100 GiB usable scratch, plus `33 GiB` `boltzgen`, `96 GiB`
+`protenix-models`, and `1 GiB` `interface-scores`, plus `2x` restored project
+files). Protenix requires 48 GiB VRAM and has no fixed catalog RAM floor; the
+100-GiB request is an example allocation, not a measured minimum. Assess all
+selected tools and the actual input size before creation; `--min-disk-gib` sets
+the **total** session disk minimum (`130 GiB` tools + desired scratch + `2x`
+restored files, so e.g. `150 GiB` scratch requires `--min-disk-gib 280`). This
+request does not establish a smaller BoltzGen hardware minimum. Set `GPU` from
+current pricing/availability and `GPU_HOURS` from the approved total limit:
 
 ```sh
-ariax forge create --name "Protein binder pilot" --gpu "$GPU" --gpu-count 1 --min-ram-gib 100 --min-cpu-count 8 --min-disk-gib 250 --tools boltzgen,protenix-models,interface-scores --priority boltzgen --max-gpu-hours "$GPU_HOURS" --json
+ariax forge create --name "Protein binder pilot" --gpu "$GPU" --gpu-count 1 --min-ram-gib 100 --min-cpu-count 8 --tools boltzgen,protenix-models,interface-scores --priority boltzgen --max-gpu-hours "$GPU_HOURS" --json
 ariax forge status "$SESSION" --json
 ariax forge tools wait "$SESSION" base --wait-timeout 600 --json
 ariax forge tools wait "$SESSION" boltzgen --wait-timeout 1800 --json

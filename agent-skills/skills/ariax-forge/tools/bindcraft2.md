@@ -174,8 +174,10 @@ specificity, expression or affinity.
 
 ## Resources
 
-Allow one GPU with 8 GiB VRAM, 16 GiB RAM, eight CPUs and 32 GiB disk for the
-small A115/B31 examples with one recycle. These allowances are specific to
+Allow one GPU with 8 GiB VRAM, 16 GiB RAM, and eight CPUs for the small
+A115/B31 examples with one recycle; catalog disk admission reserves `23 GiB` for
+`bindcraft2`'s image, weights, and staging (`129 GiB` total session disk with
+`base`'s 106 GiB scratch floor). These allowances are specific to
 those inputs; larger constructs, binders, model ensembles and other modalities
 need their own capacity assessment. Bound both native attempts and session
 duration, including compilation and validation time.

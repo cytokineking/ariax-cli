@@ -10,9 +10,10 @@ Read [formats and limits](lab-feedback/formats.md), [the runnable example](examp
 and [campaign selection guidance](../references/campaign-recipes.md). This package
 contains no learned model or named asset. Its CPU workload runs on a remote Forge
 GPU host. A 46 MB CSV with 4,069 proteins and 185,375 evaluations ran within one
-CPU and 2 GiB RAM. The measured disk minimum is unknown; allow 4 GiB for tool
-space and additional space for retained inputs and outputs. Larger exports remain
-unmeasured. Check `ariax forge catalog --tool lab-feedback --json` for current
+CPU and 2 GiB RAM. Catalog disk admission reserves `1 GiB` for `lab-feedback`'s
+image (`107 GiB` total session disk with `base`'s 106 GiB scratch floor); pass
+`--min-disk-gib` (total disk) if retained inputs and outputs exceed 100 GiB. Larger
+exports remain unmeasured. Check `ariax forge catalog --tool lab-feedback --json` for current
 availability and resources.
 
 ## Choose the path

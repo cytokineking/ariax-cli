@@ -78,9 +78,11 @@ The supported profile requires one GPU with at least 79 GiB usable VRAM,
 eight CPUs and 80 GiB RAM. The observed run used one A100 80GB with about
 79.25 GiB reported usable VRAM, eight assigned CPUs and a 96-GiB container
 limit. The catalog RAM admission floor is 80 GiB; the recorded
-observed memory limit remains 96 GiB. The true minimum remains unknown. A package disk minimum has not been established,
-so the catalog leaves it unknown and storage must still cover preparation,
-outputs and restoration. These cases contain at most 318 polymer residues per complex, eight
+observed memory limit remains 96 GiB. The true RAM minimum remains unknown.
+Catalog disk admission reserves 143 GiB for `esmfold2-pipeline` (`249 GiB`
+total session disk with `base`'s 106 GiB scratch floor); pass `--min-disk-gib`
+(total disk) if you need >100 GiB scratch.
+These cases contain at most 318 polymer residues per complex, eight
 design steps and unchanged final critic and v2 settings. Larger workloads,
 the normal 150-step design setting and multi-GPU throughput have not been verified.
 The seven additional v2 samples were correctly rejected. The earlier two-sample

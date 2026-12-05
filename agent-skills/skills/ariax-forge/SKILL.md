@@ -40,7 +40,9 @@ ariax forge tools wait SESSION boltz2 --wait-timeout 1800 --json
 ```
 
 Use `--min-ram-gib`, `--min-cpu-count`, and `--min-disk-gib` for hardware
-minima. Tools and weights are preinstalled. Declare all needed tools in
+minima; Forge auto-reserves `base` (`106 GiB`, >=100 GiB usable scratch) plus
+selected tools' image/weight/staging disk, and `--min-disk-gib` sets **total**
+disk (tools + desired scratch + 2x restored files). Tools and weights are preinstalled. Declare all needed tools in
 `--tools` up front, and stage remote inputs with
 `ariax forge inputs add --url` (see
 [session error codes](references/recovery.md#5-session-error-codes)).

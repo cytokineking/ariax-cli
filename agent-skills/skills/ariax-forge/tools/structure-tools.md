@@ -189,9 +189,10 @@ Each amino acid must have one 3Di token. Use the existing stability reader to
 construct interleaved tokens when passing this descriptor onward. Search scores
 and stability predictions retain their separate units and interpretations.
 
-For the installed full-database tool, allow eight CPUs, 8 GiB RAM and 32 GiB
-disk, including both prepared databases, transfer staging and scratch. This is
-a planning allowance for the documented single query, not an established batch
+For the installed full-database tool, allow eight CPUs and 8 GiB RAM; catalog
+disk admission reserves `15 GiB` for `foldseek`'s image, databases, and staging
+(`121 GiB` total session disk with `base`'s 106 GiB scratch floor). This is a
+planning allowance for the documented single query, not an established batch
 capacity. Remove disposable native temporary files after each search. Batch
 queries and retained temporary files need their own space estimate; confirm
 the live tool's resource requirements.

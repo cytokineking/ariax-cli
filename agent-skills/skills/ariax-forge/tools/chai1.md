@@ -136,9 +136,11 @@ example uses the native 200-step setting.
 The measured host was one 48 GiB L40 with 28 CPUs and 58 GiB RAM. Across
 these small cases, sampled GPU use reached 7,857 MiB and container memory reached
 16,865,185,792 bytes. The prepared model asset occupies 6,979,407,244 bytes.
-For scheduling these cases, allow one GPU with 16 GiB VRAM, 32 GiB RAM, eight CPUs
-and 40 GiB disk for the image, asset preparation, scratch and results. These are
-conservative planning allowances; the measured hardware was the L40 profile.
+For scheduling these cases, allow one GPU with 16 GiB VRAM, 32 GiB RAM, and
+eight CPUs; catalog disk admission reserves `25 GiB` for `chai1`'s image,
+weights, and staging (`131 GiB` total session disk with `base`'s 106 GiB
+scratch floor). These are conservative planning allowances; the measured
+hardware was the L40 profile.
 
 The measured examples use one GPU within the 256-token native padding size.
 Larger systems and additional sampling need a separate capacity assessment.

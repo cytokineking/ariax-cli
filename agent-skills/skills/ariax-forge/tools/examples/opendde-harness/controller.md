@@ -34,10 +34,11 @@ ariax skills forge --tool opendde-harness --json
 
 Copy `MODEL` from `models[].id`; omit the model filter if the tool has no
 models. Select a listed mode with `--mode MODE` as needed. Use a ready
-`opendde-harness` session with one GPU, at least 47 GiB VRAM, eight CPUs and
-256 GiB disk, with enough free space for saved work. No fixed RAM floor is
-specified; this is not a capacity claim for larger workflows. Keep the trusted
-controller outside `/inputs`, `/workspace` and `/models`. Follow the shared
+`opendde-harness` session with one GPU, at least 47 GiB VRAM, eight CPUs, and
+41 GiB tool disk (`147 GiB` total session disk with `base`'s 106 GiB scratch
+floor). No fixed RAM floor is specified; this is not a capacity claim for larger
+workflows. Keep the trusted controller outside `/inputs`, `/workspace` and
+`/models`. Follow the shared
 [Forge lifecycle](../../../SKILL.md) within approved session/model-use limits.
 
 Both supplied workflows set `fold.deterministic: true`, the ABAG checkpoint,

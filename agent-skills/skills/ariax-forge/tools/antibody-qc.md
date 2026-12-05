@@ -6,8 +6,9 @@ repertoire resemblance. The selected TNP sequence module adds nanobody CDR-lengt
 flags. Check `ariax forge catalog --tool antibody-qc --json` for current
 availability and resources before execution.
 
-The full `oasis-v1` asset mounts at `/models/oasis-v1`. Plan at least 120 GiB usable
-disk for cold preparation. The demonstrated batch contains two
+The full `oasis-v1` asset mounts at `/models/oasis-v1`. Catalog disk admission
+reserves `45 GiB` for `antibody-qc`'s image, database, and staging (`151 GiB`
+total session disk with `base`'s 106 GiB scratch floor). The demonstrated batch contains two
 paired 120+107-residue inputs and one 125-residue VHH, using one CPU and 2 GiB RAM
 under read-only isolation. The complete SQLite reference is approximately 22 GiB.
 Larger batches remain unmeasured. [Methods and terms](antibody-qc/methods.md) explain the

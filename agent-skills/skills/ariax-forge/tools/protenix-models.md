@@ -25,9 +25,9 @@ The examples demonstrate execution and molecular identity, not binding,
 specificity, accuracy across new inputs or a design hit rate. Larger base-model
 examples use reduced 3-cycle/20-step settings; the 51-residue insulin example
 uses native defaults. Mini/tiny keep native 4/5 defaults. Capacity for broader
-or large default-setting workloads remains unverified. The admission profile
-is one GPU with 48 GiB VRAM, eight CPUs and 250 GiB disk, with no fixed RAM
-floor; capacity coverage is limited to H100 PCIe. Native commands use eight
+or large default-setting workloads remains unverified. The admission profile is one GPU with 48 GiB VRAM, eight CPUs, and 96 GiB tool
+disk (`202 GiB` total session disk with `base`'s 106 GiB scratch floor), with no
+fixed RAM floor; capacity coverage is limited to H100 PCIe. Native commands use eight
 CPU threads. Same-seed reruns can differ; deterministic predictions are not
 established.
 
@@ -183,8 +183,9 @@ The standalone examples contain a 76-residue monomer, the same protein with
 ATP/MG, and RNA8/DNA8 with a supplied query-only RNA MSA. They use native
 10-cycle/200-step defaults, seed 101 and one sample per task. Query-only MSA
 input contains no searched homologs. These small examples do not establish
-broader capacity or throughput. The admission floor remains GPU48 GiB/CPU8/
-disk250 GiB, with no fixed RAM floor.
+broader capacity or throughput. The admission floor is 48 GiB VRAM, eight CPUs, and 68 GiB tool disk (`174 GiB`
+total session disk with `base`'s 106 GiB scratch floor), with no fixed RAM
+floor.
 
 Use the separate v2 tool and model asset when admitted by the live catalog.
 The image's two-item input contains the existing 76-residue monomer and

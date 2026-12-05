@@ -68,12 +68,13 @@ ariax forge run SESSION --tool opendde --gpus 0 --timeout-seconds 3600 -- \
   --cycle 1 --step 20 --samples 2 --deterministic --max-items 1
 ```
 
-The bounded L40 examples require at least 47 GiB reported device memory and
-100 GiB disk. The 805-residue three-chain profile requires at least 79 GiB
-reported device memory, 56 GiB host RAM and eight CPUs. Allow 250 GiB initially
-free payload space for that documented setup; this is not a measured disk
-minimum. These examples do not establish capacity for larger inputs; use the
-current catalog's exact profile and resource floors.
+The bounded L40 examples require at least 47 GiB reported device memory;
+catalog disk admission reserves 29 GiB for `opendde`'s image, weights, and
+staging (`135 GiB` total session disk with `base`'s 106 GiB scratch floor). The
+805-residue three-chain profile requires at least 79 GiB reported device
+memory, 56 GiB host RAM and eight CPUs. These examples do not establish
+capacity for larger inputs; use the current catalog's exact profile and
+resource floors.
 
 `batch.json` retains original jobs/settings and each item's pending, running,
 succeeded, failed or interrupted state. Each attempt records its exact command,

@@ -29,8 +29,10 @@ with `ariax skills forge --tool foundry --json`; set `EXAMPLES` to
 `data.examples.foundry`. See the [Forge guide](../SKILL.md) for session creation,
 GPU selection, timeouts and cancellation.
 
-The larger tested envelope uses one H100 80-GB GPU,
-sixteen CPUs, 96 GiB RAM and 160 GiB session disk. Tested RF3 lengths are 256/512
+Catalog disk admission reserves 23 GiB for `rfd3`/`rfd3na` and 30 GiB for `rf3`
+on top of `base`'s 106 GiB scratch floor (`129`–`136 GiB` single-tool session
+disk, growing dynamically when combined). The larger tested envelope used one
+H100 80-GB GPU, sixteen CPUs, and 96 GiB RAM. Tested RF3 lengths are 256/512
 at batch five and 1024 at batch one for each checkpoint; RFD3 lengths are
 128/256/512 at batches 16/4/1, and RFD3NA RNA lengths are 64/128/256 at 16/4/1.
 These measurements cover that GPU and those workloads; other envelopes remain

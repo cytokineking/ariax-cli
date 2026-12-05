@@ -12,11 +12,11 @@ so item count increases time and saved output
 space rather than parallel inference capacity. The adapter leaves larger
 requests available, but capacity beyond this profile remains unverified.
 
-| Model | Required usable CPUs | Catalog RAM minimum | Free payload disk, GiB | GPU |
+| Model | Required usable CPUs | Catalog RAM minimum | Tool disk (Session total w/ 106 GiB base), GiB | GPU |
 | --- | ---: | ---: | ---: | --- |
-| 300M | 8 | Unset | 250 | One L40, at least 44 GiB usable VRAM |
-| 600M | 8 | Unset | 250 | One L40, at least 44 GiB usable VRAM |
-| 6B | 8 | Unset | 250 | One L40, at least 44 GiB usable VRAM |
+| 300M | 8 | Unset | 20 (126) | One L40, at least 44 GiB usable VRAM |
+| 600M | 8 | Unset | 22 (128) | One L40, at least 44 GiB usable VRAM |
+| 6B | 8 | Unset | 65 (171) | One L40, at least 44 GiB usable VRAM |
 
 The GPU, CPU and disk floors cover this profile, cold named-asset
 preparation and complete array retention. The catalog imposes no fixed RAM
