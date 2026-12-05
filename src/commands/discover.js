@@ -171,14 +171,31 @@ function scoreTextMatch(tokens, haystackParts, { id = '', primary = '' } = {}) {
   return { score, specificHits, specificTotal: specificTokens.length, exactId };
 }
 
+function resourceMinVram(res) {
+  if (!res || typeof res !== 'object') return null;
+  const total = typeof res.min_total_vram_gib === 'number' && Number.isFinite(res.min_total_vram_gib)
+    ? res.min_total_vram_gib
+    : null;
+  const perGpu = typeof res.min_vram_gib_per_gpu === 'number' && Number.isFinite(res.min_vram_gib_per_gpu)
+    ? res.min_vram_gib_per_gpu
+    : null;
+  if (total !== null) {
+    const gpuCount = typeof res.min_gpu_count === 'number' && res.min_gpu_count > 0 ? res.min_gpu_count : 1;
+    return perGpu !== null ? Math.max(total, perGpu * gpuCount) : total;
+  }
+  if (perGpu !== null) return perGpu;
+  if (typeof res.min_vram_gib === 'number' && Number.isFinite(res.min_vram_gib)) return res.min_vram_gib;
+  return null;
+}
+
 function minVramOf(tool) {
-  if (typeof tool.min_vram_gib === 'number') return tool.min_vram_gib;
-  const res = tool.resources;
-  if (typeof res?.min_vram_gib_per_gpu === 'number') return res.min_vram_gib_per_gpu;
-  if (typeof res?.min_vram_gib === 'number') return res.min_vram_gib;
+  if (typeof tool.min_vram_gib === 'number' && Number.isFinite(tool.min_vram_gib)) return tool.min_vram_gib;
+  if (typeof tool.min_total_vram_gib === 'number' && Number.isFinite(tool.min_total_vram_gib)) return tool.min_total_vram_gib;
+  const toolMin = resourceMinVram(tool.resources);
+  if (toolMin !== null) return toolMin;
   if (Array.isArray(tool.models)) {
     const vals = tool.models
-      .map((m) => m?.resources?.min_vram_gib_per_gpu ?? m?.resources?.min_vram_gib)
+      .map((m) => resourceMinVram(m?.resources))
       .filter((v) => typeof v === 'number');
     if (vals.length) return Math.min(...vals);
   }
