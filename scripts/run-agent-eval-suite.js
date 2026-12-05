@@ -721,6 +721,13 @@ async function startEvalServer() {
       }
 
       if (req.method === 'GET' && p === `/api/v1/projects/${IDS.managedProject}/candidates`) {
+        if (state.phase8WarningPages && url.searchParams.get('limit') === '1') {
+          const page = url.searchParams.has('cursor') ? 1 : 0;
+          const engine = 'bindcraft-v1.5';
+          return reply(res, 200, [{ id: `cand-${page}`, engine }], {
+            engine, warnings: state.phase8WarningPages[page], next_cursor: page === 0 ? 'next' : null,
+          });
+        }
         const seq1 = 'MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQQIAAALE';
         const seq2 = 'GSVLQLKQVAEELRKRGVEADKLVLELVDKTGKPVTVKVEGKEIEVTGDKLTLEELKAAIKKAGVEVTVKVDGKEITVEGLKAA';
         return reply(res, 200, [
@@ -2276,6 +2283,14 @@ async function runPhase8SpecValidationChecks(envCtx) {
     assert.equal(rPxNested.code, EXIT.VALIDATION);
     assert.match(JSON.parse(rPxNested.stdout).error.message, /top level/);
 
+    const px = { protocol: 'pxdesign', project_type: 'miniprotein', chains: 'A', binder_length: '60-80', num_designs: 1, allowed_gpus: 'H100' };
+    const fPxSingle = await writeSpec('px-single-gpu', px);
+    assert.equal((await runCli(['validate', '-f', fPxSingle, '--input', cifFixture, '--json', ...authBase], { env: authEnv })).code, 0);
+    const fPxEmpty = await writeSpec('px-empty-config', { ...px, protocol_config: {} });
+    const rPxEmpty = await runCli(['validate', '-f', fPxEmpty, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rPxEmpty.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rPxEmpty.stdout).error.message, /protocol_config/);
+
     const fPxGpu = await writeSpec('px-gpu', {
       protocol: 'pxdesign', project_type: 'miniprotein', chains: 'A', binder_length: '60-80', num_designs: 1,
       allowed_gpus: ['H100', 'RTX6000PRO'],
@@ -2355,9 +2370,17 @@ async function runPhase8SpecValidationChecks(envCtx) {
     assert.match(JSON.parse(rBgBudget.stdout).error.message, /budget.*exceed/i);
 
     const fBgSmInput = await writeSpec('bg-sm-input', {
-      protocol: 'boltzgen', project_type: 'miniprotein-small-molecule', num_designs: 1, budget: 1,
+      protocol: 'boltzgen', project_type: ' MINIPROTEIN-SMALL-MOLECULE ', num_designs: 1, budget: 1, allowed_gpus: ['H100'],
       ligand_ccd: 'ATP', lengths: [60, 80],
     });
+    const rBgSm = await runCli(['validate', '-f', fBgSmInput, '--details', '--json', ...authBase], { env: authEnv });
+    assert.deepEqual(JSON.parse(rBgSm.stdout).data.normalized_job_spec.allowed_gpus, ['H100']);
+    const fBgStrGpu = await writeSpec('bg-str-gpu', {
+      protocol: 'boltzgen', project_type: 'miniprotein-small-molecule', num_designs: 1, budget: 1, allowed_gpus: 'H100',
+      ligand_ccd: 'ATP', lengths: [60, 80],
+    });
+    const rBgStrGpu = await runCli(['validate', '-f', fBgStrGpu, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rBgStrGpu.code, EXIT.VALIDATION);
     const rBgSmInput = await runCli(['validate', '-f', fBgSmInput, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
     assert.equal(rBgSmInput.code, EXIT.VALIDATION);
     assert.match(JSON.parse(rBgSmInput.stdout).error.message, /--input/);
@@ -2375,6 +2398,13 @@ async function runPhase8SpecValidationChecks(envCtx) {
     const rEsmMosaic = await runCli(['validate', '-f', fEsmMosaic, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
     assert.equal(rEsmMosaic.code, EXIT.VALIDATION);
     assert.match(JSON.parse(rEsmMosaic.stdout).error.message, /mosaic_cdr/);
+
+    const rcsbSpec = JSON.parse(await fs.readFile(path.join(REPO_ROOT, 'agent-skills/examples/esmfold2-rcsb.json'), 'utf8'));
+    rcsbSpec.protocol_config.target.pdb_id = null;
+    const fEsmNullId = await writeSpec('esm-null-rcsb-id', rcsbSpec);
+    const rEsmNullId = await runCli(['validate', '-f', fEsmNullId, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rEsmNullId.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rEsmNullId.stdout).error.message, /target\.pdb_id/);
 
     // Backend accepts ["H100", "L40S"] as preferences (filtered at broker runtime) and rejects unknown/no-core GPUs.
     const fEsmGpuMixed = await writeSpec('esm-gpu-mixed', {
@@ -2538,6 +2568,48 @@ async function runPhase8SpecValidationChecks(envCtx) {
     assert.match(rHelpCand.stdout, /--eligible.*BoltzGen/i);
 
     return 'all 6 protocol contract, GPU-policy, and runtime presentation invariants verified';
+  });
+
+  await runCheck('phase8-forge-gpu-selection', async () => {
+    for (const [gpu, allowed, message] of [
+      ['H100', 'H100,RTX-PRO6000', /unsupported GPU.*RTX-PRO6000/],
+      ['RTX-PRO6000', 'RTX6000PRO', /unsupported gpu_type.*RTX-PRO6000/],
+      ['H200', 'H100', /preferred gpu_type.*H200/],
+    ]) {
+      const r = await runCli(['forge', 'create', '--name', 'eval', '--gpu', gpu, '--allowed-gpus', allowed, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+      assert.equal(r.code, EXIT.VALIDATION);
+      assert.match(JSON.parse(r.stdout).error.message, message);
+    }
+    return 'noncanonical and missing preferred GPUs rejected';
+  });
+
+  await runCheck('phase8-candidate-page-warnings', async () => {
+    const legacy = ['Legacy tmol columns omitted.', 'Shared warning.'];
+    const current = ['Shared warning.'];
+    try {
+      for (const pages of [[legacy, current], [current, legacy]]) {
+        envCtx.serverState.phase8WarningPages = pages;
+        const expected = [...new Set(pages.flat())];
+        for (const details of [[], ['--details']]) {
+          const args = ['candidates', IDS.managedProject, '--all', '--limit', '1', ...details, ...authBase];
+          const json = await runCli([...args, '--json'], { env: authEnv });
+          assert.deepEqual(JSON.parse(json.stdout).meta.warnings, expected);
+          const human = await runCli([...args, '--no-json'], { env: authEnv });
+          assert.deepEqual(human.stderr.split('\n').filter(line => expected.includes(line)), expected);
+        }
+      }
+    } finally {
+      envCtx.serverState.phase8WarningPages = null;
+    }
+    return 'compact and detailed JSON and human output preserve warning order across pages';
+  });
+
+  await runCheck('phase8-readme-quickstart', async () => {
+    const file = path.join(tempRoot, 'quickstart-job.json');
+    await runCli(['schema', 'boltzgen', '--example', 'vhh', '--output', file]);
+    const r = await runCli(['inputs', 'inspect', '--input', 'agent-skills/examples/fixtures/synthetic-target.cif', '-f', file, '--json']);
+    assert.equal(typeof JSON.parse(r.stdout).data.prepare_required, 'boolean');
+    return 'raw schema example accepted by inputs inspect';
   });
 
   return checks;

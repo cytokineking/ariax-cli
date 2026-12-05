@@ -10,7 +10,7 @@ import { accountIdentity, atomicWrite } from '../operations.js';
 import { ApiError, NetworkError, backoffDelay, createClient, sanitizeErrorDetails } from '../http.js';
 import { requireTrustedApiOrigin, supportsStoredCredentials } from '../config.js';
 import { EXIT, errorCodeToExit } from '../exit-codes.js';
-import { checkGpuPolicy } from '../gpu-policy.js';
+import { canonicalForgeGpu, checkGpuPolicy } from '../gpu-policy.js';
 import { printData, printJson, printKv, printProgress, printTable } from '../output.js';
 import { resolveProjectId } from '../resolve.js';
 import { isForgeOperationTerminal, pruneExpiredRecords } from '../state-dir.js';
@@ -712,12 +712,11 @@ async function dispatchSaved(ctx, file, record, account, { previous, signal }) {
 // recorded; equivalent aliases may identify the same original intent.
 function sessionGpuIntent(request) {
   if (!request?.body || typeof request.body !== 'object') return request;
-  const canonical = value => typeof value === 'string' && /^(L40|L40S)$/i.test(value.trim()) ? 'L40S' : value;
-  const body = { ...request.body, gpu_type: canonical(request.body.gpu_type) };
+  const body = { ...request.body, gpu_type: canonicalForgeGpu(request.body.gpu_type) };
   if (Array.isArray(body.allowed_gpus)) {
     const values = [];
     for (const raw of body.allowed_gpus) {
-      const gpu = canonical(raw);
+      const gpu = canonicalForgeGpu(raw);
       if (gpu !== 'L40S' || !values.includes(gpu)) values.push(gpu);
     }
     body.allowed_gpus = values;
@@ -742,7 +741,8 @@ export async function submit(ctx, id, request, label, recovery, options = {}) {
     // a request saved before this policy existed. The checks below still bind
     // every replay to its original account, origin and request body.
     if (label === 'session_id') {
-      await checkGpuPolicy(ctx, { protocol: 'forge', allowed_gpus: request.body.allowed_gpus ?? [request.body.gpu_type] }, { source: 'Forge session' });
+      const { gpu_type, allowed_gpus } = request.body;
+      await checkGpuPolicy(ctx, { protocol: 'forge', gpu_type, allowed_gpus: allowed_gpus ?? [gpu_type] }, { source: 'Forge session' });
     }
     try {
       atomicWrite(file, JSON.stringify(candidate, null, 2) + '\n', true);

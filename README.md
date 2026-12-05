@@ -54,9 +54,9 @@ For CI/automation, inject `ARIAX_API_KEY` (overrides saved login) or pass stdin 
 ## Quickstart
 
 ```sh
-# 1. Discover the right managed protocol or Forge tool
+# 1. Choose a protocol or Forge tool
 ariax discover --query "nanobody binder to target PDB" --json
-ariax schema boltzgen --example vhh > job.json
+ariax schema boltzgen --example vhh --output job.json
 
 # 2. Inspect and prepare inputs locally (no API key required)
 ariax inputs inspect --input ./target.cif -f job.json --json
@@ -66,7 +66,7 @@ ariax inputs prepare --input ./target.cif -f job.json --output ./prepared --json
 ariax validate -f ./prepared/job.json --input ./prepared/input.cif
 ariax submit -f ./prepared/job.json --input ./prepared/input.cif --name my-run --wait
 
-# 4. Monitor, inspect candidates, and download outputs
+# 4. Inspect and download results
 ariax summary <PROJECT_ID> --json
 ariax candidates <PROJECT_ID> --view final --json
 ariax results <PROJECT_ID> --download ./results
@@ -74,7 +74,8 @@ ariax results <PROJECT_ID> --download ./results
 
 ## Help, agent skills & exit codes
 
-- `ariax help` / `ariax help <command>` — full command and flag reference (exit codes: `0` ok, `1` usage/not-found, `2` auth, `3` payment/credits, `4` conflict, `5` validation, `6` network, `7` server, `9` timeout/wait, `10` incomplete/failed).
-- `ariax skills --list` / `ariax skills install --target claude|codex` — inspect or install bundled agent guides under [`agent-skills/`](agent-skills/SKILL.md).
+- `ariax help [command]` lists commands and flags.
+- Exit codes — `0` success, `1` usage / config error, `2` authentication failure, `3` authorization failure, `4` not found, `5` validation failure, `6` payment / credit rejection, `7` conflict, `8` rate limited, `9` network / timeout failure, `10` server failure, `11` remote command failed, `130` interrupted.
+- `ariax skills --list` / `ariax skills install --target claude|codex` — [bundled agent guides](agent-skills/SKILL.md).
 
 See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md), and [LICENSE](LICENSE).

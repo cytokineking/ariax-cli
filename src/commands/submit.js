@@ -70,7 +70,7 @@ export async function run(ctx) {
     for (const note of localSpecCheck.notes) printProgress(note);
   }
   if (protocolId(spec.protocol) === 'boltzgen'
-      && (spec.project_type ?? spec.protocol_config?.design_type) !== 'miniprotein-small-molecule'
+      && String(spec.project_type ?? spec.protocol_config?.design_type ?? '').trim().toLowerCase() !== 'miniprotein-small-molecule'
       && flags.input === undefined) {
     throw usageError('submit: BoltzGen requires --input FILE to validate target chains and residues.');
   }

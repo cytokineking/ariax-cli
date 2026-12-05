@@ -378,6 +378,7 @@ function validatePxDesign(spec) {
       );
     }
   }
+  if (spec.protocol_config != null) throw invalid('PXDesign does not accept protocol_config. Use top-level job fields.');
 }
 
 function validateEsmfold2(spec, { hasInput, enforceRemoteInputRules }) {
@@ -410,7 +411,7 @@ function validateEsmfold2(spec, { hasInput, enforceRemoteInputRules }) {
       if (hasObjectKey) {
         throw invalid('ESMFold2-pipeline target.object_key is only valid for uploaded targets.');
       }
-      if (hasPdbId && !/^[1-9][A-Za-z0-9]{3}$/.test(String(target.pdb_id).trim())) {
+      if (!/^[1-9][A-Za-z0-9]{3}$/.test(String(target.pdb_id ?? '').trim())) {
         throw invalid(`ESMFold2-pipeline target.pdb_id must be a 4-character RCSB PDB ID beginning with 1-9 (got "${target.pdb_id}").`);
       }
       if (enforceRemoteInputRules && hasInput) {

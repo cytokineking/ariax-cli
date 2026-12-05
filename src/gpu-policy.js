@@ -64,6 +64,11 @@ export function canonicalGpu(value) {
   return aliases[name] ?? name;
 }
 
+// Forge accepts only canonical selectors, with a special case for the L40 family.
+export function canonicalForgeGpu(value) {
+  return typeof value === 'string' && /^(L40|L40S)$/i.test(value.trim()) ? 'L40S' : value;
+}
+
 function policyError(protocol, allowed, core, action, reason) {
   const error = new Error(`${reason} for ${protocol}. ${action}`);
   error.code = 'gpu_policy_validation';
@@ -93,10 +98,15 @@ export async function checkGpuPolicy(ctx, spec, { source = 'job', saved = false,
       throw error;
     }
   }
+  // Matches backend protocol_contract.py:_normalize_pxdesign_allowed_gpus, which
+  // accepts a single string for pxdesign while other protocols require a list.
+  if (protocol === 'pxdesign' && typeof allowed === 'string') {
+    allowed = [allowed];
+  }
   if (!Array.isArray(allowed) || allowed.length === 0 || allowed.some((item) => typeof item !== 'string' || !item.trim())) {
     throw policyError(protocol, allowed, core, action, `${source}: allowed_gpus must be a nonempty array of GPU names`);
   }
-  const selected = new Set(allowed.map(canonicalGpu));
+  const selected = new Set(allowed.map(protocol === 'forge' ? canonicalForgeGpu : canonicalGpu));
   const blocked = DISALLOWED[protocol];
   if (blocked) {
     const unsupported = [...selected].filter((gpu) => blocked.has(gpu));
@@ -119,6 +129,15 @@ export async function checkGpuPolicy(ctx, spec, { source = 'job', saved = false,
       action,
       `${source}: allowed_gpus includes unsupported GPU class(es) (${unknown.join(', ')})`,
     );
+  }
+  if (protocol === 'forge' && Object.hasOwn(spec, 'gpu_type')) {
+    const preferred = canonicalForgeGpu(spec.gpu_type);
+    if (!SUPPORTED_GPU_PREFERENCES.has(preferred)) {
+      throw policyError(protocol, allowed, core, action, `${source}: unsupported gpu_type (${preferred})`);
+    }
+    if (!selected.has(preferred)) {
+      throw policyError(protocol, allowed, core, action, `${source}: allowed_gpus must include the preferred gpu_type (${preferred})`);
+    }
   }
   if (!core.some((gpu) => selected.has(gpu))) {
     throw policyError(protocol, allowed, core, action, `${source}: allowed_gpus has no compatible core GPU`);

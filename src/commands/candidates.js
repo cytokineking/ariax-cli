@@ -38,6 +38,7 @@ export async function run(ctx) {
   let cursor = ctx.flags.cursor, meta = {}, requestId, pages = 0;
   let excludedFalse = 0, excludedUnknown = 0;
   const exclusionReasons = new Set();
+  const warnings = new Set();
   try {
     do {
       signal.throwIfAborted();
@@ -48,6 +49,9 @@ export async function run(ctx) {
       signal.throwIfAborted();
       if (!Array.isArray(res.data)) throw serverError('Candidate endpoint returned an invalid page.');
       meta = presentCandidateRecord(res.meta || {});
+      if (ctx.flags.all && Array.isArray(meta.warnings)) {
+        for (const warning of meta.warnings) warnings.add(warning);
+      }
       requestId = res.requestId;
       for (const candidate of res.data) {
         if (!candidate || typeof candidate.id !== 'string' || !candidate.id || seenIds.has(candidate.id)) throw serverError('Candidate page contains missing or repeated IDs; restart retrieval.');
@@ -71,6 +75,7 @@ export async function run(ctx) {
       data,
       meta: {
         ...meta,
+        ...(warnings.size ? { warnings: [...warnings] } : {}),
         returned: data.length,
         fetched: seenIds.size,
         ...(capped ? { truncated_by_page_limit: true, max_pages: maxPages } : {}),

@@ -30,7 +30,7 @@ export async function run(ctx) {
     hasInputDir: ctx.flags['input-dir'] !== undefined,
   });
   if (protocolId(body.protocol) === 'boltzgen'
-      && (body.project_type ?? body.protocol_config?.design_type) !== 'miniprotein-small-molecule'
+      && String(body.project_type ?? body.protocol_config?.design_type ?? '').trim().toLowerCase() !== 'miniprotein-small-molecule'
       && ctx.flags.input === undefined) {
     const err = new Error('BoltzGen validation requires --input FILE to check target chains and residues.');
     err.exitCode = EXIT.USAGE;
