@@ -1,27 +1,10 @@
 # RFd4 structure-only search and continuation
 
-This is the bounded native SAM example. The input is an annotated ligand and
-its atom-level hydrogen-bond conditions, not a generic ligand-design template.
-Check the live catalog and user authorization before running. Preserve its
-component identity, charges, bonds and conditions. No AF3 or coupled oracle is
-used or enabled by this recipe.
+This is the bounded native SAM example. The input is an annotated ligand and its atom-level hydrogen-bond conditions, not a generic ligand-design template. Check the live catalog and user authorization before running. Preserve its component identity, charges, bonds and conditions. No AF3 or coupled oracle is used or enabled by this recipe.
 
-With `$EXAMPLES` and a ready `$SESSION`, stage the input and these reviewed
-checkers. Record every returned input ID and inspect its status until ready:
+With `$EXAMPLES` and a ready `$SESSION`, stage the input and these reviewed checkers. Record every returned input ID and inspect its status until ready:
 
-```sh
-ariax forge inputs add "$SESSION" --file "$EXAMPLES/search/SAM_hbonds.cif.zst" --path rfd4/search/SAM_hbonds.cif.zst --json
-for name in rfd4.py rfd4_search.py check_search_settings.py; do
-  ariax forge inputs add "$SESSION" --file "$EXAMPLES/checks/$name" --path "rfd4/checks/$name" --json
-done
-ariax forge inputs status "$SESSION" INPUT_ID --json
-```
-
-Use one input, one process and a fresh trace path whose parent already exists.
-The trace below is directly under `/workspace`, which exists before the command.
-The preset's in-image default input is not present; the explicit uploaded path
-is required. The preset composes the metrics group, so `metrics=no_oracle`
-replaces it; its checkpoint provider is `interchain_interactions`.
+Use one input, one process and a fresh trace path whose parent already exists. The trace below is directly under `/workspace`, which exists before the command. The preset's in-image default input is not present; the explicit uploaded path is required. The preset composes the metrics group, so `metrics=no_oracle` replaces it; its checkpoint provider is `interchain_interactions`.
 
 ```sh
 ariax forge run "$SESSION" --tool rfd4 --gpus 0 --timeout-seconds 2400 -- \
@@ -38,13 +21,9 @@ ariax forge run "$SESSION" --tool rfd4 --gpus 0 --timeout-seconds 2400 -- \
 ```
 
 The preset uses two branches and two beams, with checkpoints at steps 40 and
-60. At 40 it maximizes H-bond atom-pair count. At 60 it maximizes
-`min(hbond_atom_pair_count_coi, 6) + 0.5 * hydrophobic_atom_pair_count_coi`.
-These are counts for the indicated interface, not binding affinities. Compare
-candidates within the same input and checkpoint and retain the losing rollouts.
+60. At 40 it maximizes H-bond atom-pair count. At 60 it maximizes `min(hbond_atom_pair_count_coi, 6) + 0.5 * hydrophobic_atom_pair_count_coi`. These are counts for the indicated interface, not binding affinities. Compare candidates within the same input and checkpoint and retain the losing rollouts.
 
-After the writer stops, save the run settings and inspect selection against native
-candidate metrics, saved states and outputs:
+After the writer stops, save the run settings and inspect selection against native candidate metrics, saved states and outputs:
 
 ```sh
 ariax forge run "$SESSION" --tool rfd4 --timeout-seconds 600 -- \
@@ -57,27 +36,13 @@ ariax forge run "$SESSION" --tool rfd4 --timeout-seconds 120 -- \
   --metrics-csv /workspace/rfd4/search-001/inference_metrics/per_example_metrics.csv
 ```
 
-The JSONL records candidate IDs, raw metrics, rewards, selected indices/ranks,
-continuation decision, expected state paths and resume metadata. The observer
-does not change sampling or selection; a trace failure stops the command. The
-native CSV alone does not mark winners, and state filenames give beam rank rather
-than the originating candidate ID. Confirm that expected state files actually
-exist and match the trace. Save the trace with the run and verify the flush completed before any resume. Consult the catalog for the bounded restoration
-scope; restoring files does not automatically continue a search.
+The JSONL records candidate IDs, raw metrics, rewards, selected indices/ranks, continuation decision, expected state paths and resume metadata. The observer does not change sampling or selection; a trace failure stops the command. The native CSV alone does not mark winners, and state filenames give beam rank rather than the originating candidate ID. Confirm that expected state files actually exist and match the trace. Save the trace with the run and verify the flush completed before any resume. Consult the catalog for the bounded restoration scope; restoring files does not automatically continue a search.
 
 ## Continue a selected state explicitly
 
-Only continue after the source writer stopped and the selected state, trace,
-input, model and settings were saved and verified. Match the trace's step-40
-selected rank to its actual ordinary state file; select that state intentionally,
-not merely the largest-scoring row in a different pool. Compare the restored
-input bytes and model metadata to their captured originals.
+Only continue after the source writer stopped and the selected state, trace, input, model and settings were saved and verified. Match the trace's step-40 selected rank to its actual ordinary state file; select that state intentionally, not merely the largest-scoring row in a different pool. Compare the restored input bytes and model metadata to their captured originals.
 
-Review the saved `hydra/.hydra/config.yaml`, `overrides.yaml`, native logs and
-input ordering. The state contains sampling tensors and a step, not authenticated
-input, model or settings. The example below selects rank 0 of the verified
-step-40 beam and copies its exact bytes to a new ordinary file; use the trace's
-actual path if it differs:
+Review the saved `hydra/.hydra/config.yaml`, `overrides.yaml`, native logs and input ordering. The state contains sampling tensors and a step, not authenticated input, model or settings. The example below selects rank 0 of the verified step-40 beam and copies its exact bytes to a new ordinary file; use the trace's actual path if it differs:
 
 ```sh
 SELECTED=/workspace/rfd4/search-001/sampling_states/SAM_hbonds_step40_beam0.pt
@@ -93,10 +58,7 @@ print("copied", source, "to", dest)
 ' "$SELECTED" /workspace/rfd4/resume-001.pt
 ```
 
-The following is a **new intended command**, retaining the original input,
-ordering, model and settings, with a new run/trace path and both required
-continuation arguments. `resume_seed=11` controls the new branches; `seed=7`
-keeps input preprocessing settings matched.
+The following is a **new intended command**, retaining the original input, ordering, model and settings, with a new run/trace path and both required continuation arguments. `resume_seed=11` controls the new branches; `seed=7` keeps input preprocessing settings matched.
 
 ```sh
 ariax forge run "$SESSION" --tool rfd4 --gpus 0 --timeout-seconds 2400 -- \
@@ -113,9 +75,7 @@ ariax forge run "$SESSION" --tool rfd4 --gpus 0 --timeout-seconds 2400 -- \
   search.resume_from=/workspace/rfd4/resume-001.pt search.resume_seed=11
 ```
 
-After completion, capture the resumed run with `prepare_outputs.py` as above,
-substituting `/workspace/rfd4/search-resume-001`. Then check state bytes,
-selection, continuation trace and captured configuration:
+After completion, capture the resumed run with `prepare_outputs.py` as above, substituting `/workspace/rfd4/search-resume-001`. Then check state bytes, selection, continuation trace and captured configuration:
 
 ```sh
 ariax forge run "$SESSION" --tool rfd4 --timeout-seconds 120 -- \
@@ -132,23 +92,10 @@ ariax forge run "$SESSION" --tool rfd4 --timeout-seconds 120 -- \
   --resume-path /workspace/rfd4/resume-001.pt --resume-seed 11
 ```
 
-The second check compares capture-time resolved Hydra settings; retain and
-compare original runtime files and logs as well. It is not a substitute for
-checking input/model bytes. New output or trace paths must be fresh. A lost
-command response is reconciled by its original command ID, not by launching a
-replacement command.
+The second check compares capture-time resolved Hydra settings; retain and compare original runtime files and logs as well. It is not a substitute for checking input/model bytes. New output or trace paths must be fresh. A lost command response is reconciled by its original command ID, not by launching a replacement command.
 
 ## Reward semantics
 
-Checkpoint indices are positive integration steps; step zero is implicit.
-List each needed metric provider at every checkpoint that uses its outputs.
-Higher total reward ranks first. Each term is clipped, divided by its positive
-`normalize_by`, then multiplied by its weight and summed; use a negative
-weight to minimize. These operations do not alter the saved raw metrics. A
-missing or nonfinite required value is not a favorable zero. Without a terminal
-checkpoint there is no final reward for the resulting survivors. Advanced
-clean-prediction, save and continuation criteria are described in the pinned
-[search reference](https://github.com/RosettaCommons/RFD4-Proteina/blob/aaccdd2ad0720c180468df5f9cf037a713d403e5/docs/reference/search-parameters.md);
-their presence does not qualify alternative rewards, oracles or configurations.
+Checkpoint indices are positive integration steps; step zero is implicit. List each needed metric provider at every checkpoint that uses its outputs. Higher total reward ranks first. Each term is clipped, divided by its positive `normalize_by`, then multiplied by its weight and summed; use a negative weight to minimize. These operations do not alter the saved raw metrics. A missing or nonfinite required value is not a favorable zero. Without a terminal checkpoint there is no final reward for the resulting survivors. Advanced clean-prediction, save and continuation criteria are described in the pinned [search reference](https://github.com/RosettaCommons/RFD4-Proteina/blob/aaccdd2ad0720c180468df5f9cf037a713d403e5/docs/reference/search-parameters.md); their presence does not qualify alternative rewards, oracles or configurations.
 
 This Forge adaptation inherits the attribution in the [entrypoint](../rfd4.md).

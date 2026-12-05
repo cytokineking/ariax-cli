@@ -1913,8 +1913,8 @@ async function runPhase7Checks(envCtx) {
 
     const toolInfo = JSON.parse((await runCli(['skills', 'forge', '--tool', 'boltz2', '--json'])).stdout).data;
     assert.deepEqual(toolInfo.examples, {}, 'boltz2 doc-only examples dir without runnable fixtures should be omitted from examples');
-    assert.ok(typeof toolInfo.references['boltz2-fixtures'] === 'string');
-    await fs.access(toolInfo.references['boltz2-fixtures']);
+    assert.ok(typeof toolInfo.references['boltz2-modes'] === 'string');
+    await fs.access(toolInfo.references['boltz2-modes']);
     return 'storage --refresh --wait, origin-scoped ops, and skills UX verified';
   });
 
@@ -2232,6 +2232,217 @@ async function runPhase7P2Checks(envCtx) {
   return checks;
 }
 
+async function runPhase8SpecValidationChecks(envCtx) {
+  const { origin, tunnelEnv, tempRoot } = envCtx;
+  const authBase = ['--base-url', origin, '--allow-custom-origin', '--root-dir', path.join(tempRoot, 'root-phase8')];
+  const authEnv = { ...tunnelEnv, ARIAX_API_KEY: IDS.apiKey };
+  const checks = [];
+
+  const runCheck = async (name, fn) => {
+    try {
+      const detail = await fn();
+      checks.push({ id: name, category: 'phase8_contracts', status: 'PASS', measured: '-', budget: '-', detail });
+    } catch (err) {
+      checks.push({ id: name, category: 'phase8_contracts', status: 'FAIL', measured: '-', budget: '-', detail: err.message });
+    }
+  };
+
+  await runCheck('phase8-local-job-spec-contracts', async () => {
+    const pdbFixture = path.join(REPO_ROOT, 'agent-skills', 'examples', 'fixtures', 'synthetic-target.pdb');
+    const cifFixture = path.join(REPO_ROOT, 'agent-skills', 'examples', 'fixtures', 'synthetic-target.cif');
+    const writeSpec = async (name, obj) => {
+      const file = path.join(tempRoot, `p8-${name}.json`);
+      await fs.writeFile(file, JSON.stringify(obj, null, 2));
+      return file;
+    };
+
+    // 1. user_id forbidden in job JSON
+    const fUserId = await writeSpec('user-id', {
+      protocol: 'boltzgen', project_type: 'miniprotein-small-molecule', num_designs: 1, budget: 1,
+      ligand_ccd: 'ATP', lengths: [60, 80], user_id: '00000000-0000-4000-8000-000000000000',
+    });
+    const rUserId = await runCli(['validate', '-f', fUserId, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rUserId.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rUserId.stdout).error.message, /user_id/);
+
+    // 2. PXDesign rejects unsupported project_type, nested protocol_config fields, and Blackwell/RTX6000PRO GPUs
+    const fPxVhh = await writeSpec('px-vhh', { protocol: 'pxdesign', project_type: 'vhh', chains: 'A', binder_length: '60-80', num_designs: 1 });
+    const rPxVhh = await runCli(['validate', '-f', fPxVhh, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rPxVhh.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rPxVhh.stdout).error.message, /miniprotein/);
+
+    const fPxNested = await writeSpec('px-nested', { protocol: 'pxdesign', project_type: 'miniprotein', protocol_config: { chains: 'A', num_designs: 1 } });
+    const rPxNested = await runCli(['validate', '-f', fPxNested, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rPxNested.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rPxNested.stdout).error.message, /top level/);
+
+    const fPxGpu = await writeSpec('px-gpu', {
+      protocol: 'pxdesign', project_type: 'miniprotein', chains: 'A', binder_length: '60-80', num_designs: 1,
+      allowed_gpus: ['H100', 'RTX6000PRO'],
+    });
+    const rPxGpu = await runCli(['validate', '-f', fPxGpu, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rPxGpu.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rPxGpu.stdout).error.message, /RTX6000PRO/);
+
+    // 3. BindCraft v1.5 scoring_backend/use_pyrosetta & trajectory_cache invariants
+    const fBcScoring = await writeSpec('bc-scoring', {
+      protocol: 'Bindcraft v1.5', project_type: 'miniprotein', chains: 'A', lengths: [60, 80], num_designs: 1,
+      scoring_backend: 'tmol', use_pyrosetta: true,
+    });
+    const rBcScoring = await runCli(['validate', '-f', fBcScoring, '--input', pdbFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rBcScoring.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rBcScoring.stdout).error.message, /use_pyrosetta/);
+
+    const fBcCache = await writeSpec('bc-cache', {
+      protocol: 'Bindcraft v1.5', project_type: 'miniprotein', chains: 'A', lengths: [60, 80], num_designs: 1,
+      trajectory_cache: false, attempts_per_length: 5,
+    });
+    const rBcCache = await runCli(['validate', '-f', fBcCache, '--input', pdbFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rBcCache.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rBcCache.stdout).error.message, /trajectory_cache/);
+
+    // 4. BindCraft2 forced_targeting + detarget, aa_bias, runtime identity, and desperation advisory
+    const bc2Base = {
+      protocol: 'bindcraft2',
+      protocol_config: {
+        schema_version: 1,
+        modality: ['binder'],
+        properties: [],
+        targets: [{ name: 't1', input_file: 'input.pdb', chains: ['A'], hotspots: 'A10', objective: 'target', weight: 1 }],
+        binder: { lengths: [60, 80] },
+        campaign: { num_designs: 1, max_trajectories: 20 },
+      },
+      allowed_gpus: ['H100'],
+    };
+    const fBc2Forced = await writeSpec('bc2-forced', {
+      ...bc2Base,
+      protocol_config: {
+        ...bc2Base.protocol_config,
+        properties: ['forced_targeting'],
+        targets: [
+          ...bc2Base.protocol_config.targets,
+          { name: 'off', input_file: 'input.pdb', chains: ['A'], hotspots: 'A10', objective: 'detarget', weight: -1 },
+        ],
+      },
+    });
+    const rBc2Forced = await runCli(['validate', '-f', fBc2Forced, '--input', pdbFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rBc2Forced.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rBc2Forced.stdout).error.message, /forced_targeting.*detarget/);
+
+    const fBc2Aa = await writeSpec('bc2-aa', {
+      ...bc2Base,
+      protocol_config: { ...bc2Base.protocol_config, advanced: { aa_bias: { c: 0 } } },
+    });
+    const rBc2Aa = await runCli(['validate', '-f', fBc2Aa, '--input', pdbFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rBc2Aa.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rBc2Aa.stdout).error.message, /aa_bias/);
+
+    const fBc2Desp = await writeSpec('bc2-desp', {
+      ...bc2Base,
+      protocol_config: { ...bc2Base.protocol_config, advanced: { desperation_trajectories: 750 } },
+    });
+    const rBc2Desp = await runCli(['validate', '-f', fBc2Desp, '--input', pdbFixture, '--json', ...authBase], { env: authEnv });
+    const despNotes = JSON.parse(rBc2Desp.stdout).data.preparation_notes || [];
+    assert.ok(despNotes.some((n) => /desperation_trajectories/.test(n)), 'expected desperation_trajectories advisory note');
+
+    // 5. BoltzGen budget > num_designs and small-molecule --input rejection
+    const fBgBudget = await writeSpec('bg-budget', {
+      protocol: 'boltzgen', project_type: 'miniprotein-small-molecule', num_designs: 5, budget: 10,
+      ligand_ccd: 'ATP', lengths: [60, 80],
+    });
+    const rBgBudget = await runCli(['validate', '-f', fBgBudget, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rBgBudget.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rBgBudget.stdout).error.message, /budget.*exceed/i);
+
+    const fBgSmInput = await writeSpec('bg-sm-input', {
+      protocol: 'boltzgen', project_type: 'miniprotein-small-molecule', num_designs: 1, budget: 1,
+      ligand_ccd: 'ATP', lengths: [60, 80],
+    });
+    const rBgSmInput = await runCli(['validate', '-f', fBgSmInput, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rBgSmInput.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rBgSmInput.stdout).error.message, /--input/);
+
+    // 6. ESMFold2 antibody-only mosaic_cdr rejected on miniprotein + <80GB GPU rejected
+    const fEsmMosaic = await writeSpec('esm-mosaic', {
+      protocol: 'esmfold2-pipeline',
+      protocol_config: {
+        schema_version: 1, design_type: 'miniprotein',
+        target: { source: 'upload', chains: ['A'], hotspots: ['A:10'] },
+        binder: { length: 80 }, campaign: { num_designs: 1 },
+        advanced: { binder_target_contact_mode: 'mosaic_cdr' },
+      },
+    });
+    const rEsmMosaic = await runCli(['validate', '-f', fEsmMosaic, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rEsmMosaic.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rEsmMosaic.stdout).error.message, /mosaic_cdr/);
+
+    const fEsmGpu = await writeSpec('esm-gpu', {
+      protocol: 'esmfold2-pipeline',
+      protocol_config: {
+        schema_version: 1, design_type: 'miniprotein',
+        target: { source: 'upload', chains: ['A'], hotspots: ['A:10'] },
+        binder: { length: 80 }, campaign: { num_designs: 1 },
+      },
+      allowed_gpus: ['H100', 'L40S'],
+    });
+    const rEsmGpu = await runCli(['validate', '-f', fEsmGpu, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rEsmGpu.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rEsmGpu.stdout).error.message, /L40S/);
+
+    // 7. Recurring ablation failure modes enforced directly in runtime presentation & CLI help
+    const { compactCampaign, compactCandidateResult } = await import('../src/campaign-presentation.js');
+    const tmolPresented = compactCandidateResult(
+      [{
+        id: 'cand-1',
+        engine: 'bindcraft-v1.5',
+        metrics: [
+          { name: 'dG', value: -42.3 },
+          { name: 'PackStat', value: 0.65 },
+          { name: 'n_InterfaceUnsatHbonds', value: 1 },
+          { name: 'InterfaceUnsatHbondsPercentage', value: 0 },
+        ],
+      }],
+      { engine: 'bindcraft-v1.5', view: 'final', state: 'available', total: 1 },
+    );
+    assert.ok(
+      (tmolPresented.meta.notes || []).some((n) => /PackStat \(0\.65\).*n_InterfaceUnsatHbonds \(1\).*fixed placeholders/i.test(n)),
+      `expected tmol placeholder note in meta.notes, got ${JSON.stringify(tmolPresented.meta.notes)}`,
+    );
+    const pyroPresented = compactCandidateResult(
+      [{
+        id: 'cand-2',
+        engine: 'bindcraft-v1.5',
+        metrics: [
+          { name: 'PackStat', value: 0.65 },
+          { name: 'n_InterfaceUnsatHbonds', value: 1 },
+          { name: 'InterfaceUnsatHbondsPercentage', value: 0 },
+        ],
+      }],
+      { engine: 'bindcraft-v1.5', scoring_backend: 'pyrosetta', view: 'final', state: 'available', total: 1 },
+    );
+    assert.equal((pyroPresented.meta.notes || []).length, 0, 'pyrosetta must not emit placeholder note');
+    const esmStatus = compactCampaign({
+      id: 'proj-esm-1',
+      protocol: 'esmfold2-pipeline',
+      status: 'completed',
+      accepted_designs: 8,
+    });
+    assert.ok(
+      esmStatus.warnings.some((w) => /completed validations/i.test(w) && /--view final/i.test(w)),
+      `expected ESMFold2 accepted_designs validation warning, got ${JSON.stringify(esmStatus.warnings)}`,
+    );
+    const rHelpFb = await runCli(['help', 'feedback', '--no-json']);
+    assert.match(rHelpFb.stdout, /bulk logs/i);
+    assert.match(rHelpFb.stdout, /ARIAX_AUTO_FEEDBACK=ask/);
+    const rHelpCand = await runCli(['help', 'candidates', '--no-json']);
+    assert.match(rHelpCand.stdout, /--eligible.*BoltzGen/i);
+
+    return 'all 6 protocol contract, GPU-policy, and runtime presentation invariants verified';
+  });
+
+  return checks;
+}
+
 async function main() {
   const files = (await fs.readdir(CASES_DIR)).filter((f) => f.endsWith('.json')).sort();
   const seenIds = new Set();
@@ -2308,6 +2519,11 @@ async function main() {
     }
     const phase7P2Results = await runPhase7P2Checks(envCtx);
     for (const r of phase7P2Results) {
+      if (r.status !== 'PASS') failures += 1;
+      results.push(r);
+    }
+    const phase8Results = await runPhase8SpecValidationChecks(envCtx);
+    for (const r of phase8Results) {
       if (r.status !== 'PASS') failures += 1;
       results.push(r);
     }

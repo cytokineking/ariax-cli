@@ -2,37 +2,15 @@
 
 Use `spurs` for a structure-aware change in stability relative to the supplied wild-type protein. Select `single` for one substitution or a saturation scan. `higher-order` loads a distinct trained checkpoint for combinations. Functional-site scoring combines the single checkpoint with ESM1v model 1.
 
-The [mode reference](spurs/modes.md) describes score interpretation and source
-limits. Discover the current model selection and installed example with:
+The [mode reference](spurs/modes.md) describes score interpretation and source limits. Discover the current model selection and installed example with:
+
+Copy `MODEL` from the compact catalog's `models[].id`; omit `--model` if the tool has no model IDs. The selected result lists its modes and support rows; add `--mode MODE` to inspect an intended mode.It contains the creator's DOCK1_MOUSE chain-A PDB, mutation arrays and runnable `run.sh`. Register every file from that directory at `spurs/<filename>`:
+
+Observe each input's `ready` state. The installed directory and remote `/inputs/spurs` directory serve different stages.
+
+Use the shared [session lifecycle](../SKILL.md) to select an authorized one-GPU session with the `spurs` tool and run with `--wait-ready --wait`:
 
 ```sh
-ariax forge catalog --tool spurs --compact --json
-ariax forge catalog --tool spurs --model MODEL --json
-ariax skills forge --tool spurs --json
-ariax skills forge --reference spurs --read --json
-ariax skills ariax-forge --reference spurs-modes --read --json
-```
-
-Copy `MODEL` from the compact catalog's `models[].id`; omit `--model` if the
-tool has no model IDs. The selected result lists its modes and support rows;
-add `--mode MODE` to inspect an intended mode. `EXAMPLES` is the absolute `data.examples.spurs` directory from
-the scoped skill lookup. It contains the creator's DOCK1_MOUSE chain-A PDB,
-mutation arrays and runnable `run.sh`. Register every file from that directory
-at `spurs/<filename>`:
-
-```sh
-ariax forge inputs add SESSION --file "$EXAMPLES/FILENAME" --path spurs/FILENAME
-```
-
-Observe each input's `ready` state. The installed directory and remote
-`/inputs/spurs` directory serve different stages.
-
-Use the shared [session lifecycle](../SKILL.md) to
-select an authorized one-GPU session with the `spurs` tool and run with `--wait-ready --wait`:
-
-```sh
-ariax forge tools add "$SESSION" --tools spurs --json
-ariax forge tools wait "$SESSION" spurs --wait-timeout 1800 --json
 ariax forge run "$SESSION" --tool spurs --gpus 0 --wait-ready --wait --wait-timeout 900 --timeout-seconds 900 --json -- sh /inputs/spurs/run.sh /workspace/spurs-example
 ```
 
@@ -50,14 +28,10 @@ Single scores are already mutant-minus-WT in kcal/mol. Negative values predict s
 
 Save the registered inputs, mutation selections, all `result.json` and residue maps, arrays and CSV outputs using **Scratch → Curate → Pack → Finish** for bulk scans (write raw per-protein scan dirs under `/scratch/spurs/`, copy summary CSVs/JSONs to `/workspace/results/`, pack with `ariax forge pack`, and finish with `ariax forge finish "$SESSION" --wait --json`; see the shared [saved-results instructions](../outputs.md)). A later session restores these files without replaying scientific commands. Failed or empty requests produce an explicit failed result with its reason, and require an explicit corrected command.
 
-For the bundled example, inspect saved outputs with the checker inside the ready
-tool container:
+For the bundled example, inspect saved outputs with the checker inside the ready tool container:
 
 ```sh
 ariax forge run SESSION --tool spurs --gpus 0 --timeout-seconds 900 -- python /inputs/spurs/check.py /workspace/spurs-example
 ```
 
-The checker consumes the example's saved outputs and checks its specific
-controls. It does not establish biological accuracy or validate arbitrary user
-inputs. The [mode reference](spurs/modes.md) explains how the creator notebook fit
-differs from the paper method.
+The checker consumes the example's saved outputs and checks its specific controls. It does not establish biological accuracy or validate arbitrary user inputs. The [mode reference](spurs/modes.md) explains how the creator notebook fit differs from the paper method.

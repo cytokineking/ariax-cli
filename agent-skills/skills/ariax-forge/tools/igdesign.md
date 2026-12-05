@@ -7,16 +7,6 @@ The named asset `igdesign-weights` mounts at `/models/igdesign-weights`. Use one
 Discover the installed example inputs:
 
 ```sh
-ariax skills forge --tool igdesign --json
-ariax skills forge --reference igdesign --read --json
-ariax skills ariax-forge --reference igdesign-modes --read --json
-```
-
-Set `EXAMPLES` to `data.examples.igdesign` from the discovery response. Run `python3 "$EXAMPLES/prepare.py" "$EXAMPLES" ./igdesign-inputs`. It generates SEQRES headers and configs for this complete observed fixture. Register each file under `igdesign/FILE` with `ariax forge inputs add "$SESSION" --file ./igdesign-inputs/FILE --path igdesign/FILE`; wait for every input to be ready. Local paths and container `/inputs` paths are distinct.
-
-```sh
-ariax forge tools add "$SESSION" --tools igdesign --json
-ariax forge tools wait "$SESSION" igdesign --wait-timeout 1800 --json
 ariax forge run "$SESSION" --tool igdesign --gpus 0 --wait-ready --wait --wait-timeout 1800 --json -- igdesign --model igdesign --config /inputs/igdesign/igdesign-hcdr3.json
 ariax forge run "$SESSION" --tool igdesign --gpus 0 --wait-ready --wait --wait-timeout 180 --json -- igdesign-check /workspace/igdesign/igdesign-hcdr3.csv --rows 1
 ```

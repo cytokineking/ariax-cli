@@ -14,10 +14,6 @@ RF3 uses `/models/foundry-rf3/rf3_foundry_01_24_latest_remapped.ckpt`. AF2 uses 
 
 Find the installed example directory with `ariax skills forge --tool proteina-complexa --json`. Set `EXAMPLES` to its `data.examples["proteina-complexa"]` entry, which contains the original three PDB fixtures, `prepare-inputs.py` and `run-native.py`. Stage each file with:
 
-```sh
-ariax forge inputs add "$SESSION" --file "$EXAMPLES/PD-L1.pdb" --path proteina/PD-L1.pdb
-```
-
 Repeat for `7v11_ligand_centered.pdb`, `M0024_1nzy_v3.pdb`, `prepare-inputs.py` and `run-native.py`. Inspect each returned input ID with `ariax forge inputs status "$SESSION" INPUT_ID`; every file must be ready.
 
 Run preparation inside the ready remote tool. It fetches the public RCSB CCD records and natural 1CTT/1TNF/1NZY structures, preserves original atom coordinates and names, and writes complete explicit chemistry under `/workspace/proteina-inputs`.
@@ -62,7 +58,7 @@ RF3 keeps seed 0, ten recycles, 50 diffusion steps and five complete samples per
 
 The supported single-pass, unranked profile matrix covers protein/ligand lengths 32–256 and AME 64–256, baseline batch 4 with four samples, at most 64 supplied ligand heavy atoms and one/two AME chemical components. Multi-item runs use the original target and baseline length 100 for protein/ligand or 180 for AME. RF3 searches use one baseline target, samples 1 and batch 1. AF2 reward and refinement use a single 100-residue PD-L1 binder; refinement runs separately from reward scoring. Protein complexes stay at most 512 residues. `--tnf --model protein --length 32` selects the alternate target; its 438 target residues bound binder length to 74. Resource admission follows the selected catalog record. Wider inputs remain outside the supported profile matrix. Ligand/AME TMOL and ligand-complex AF2 reward/refinement are unsupported.
 
-Plan for one GPU with 24 GiB VRAM, 48 GiB host RAM, and 16 CPU cores for these profiles; catalog disk admission reserves `78 GiB` for `proteina-complexa`'s image, weights, and staging (`184 GiB` total session disk with `base`'s 106 GiB scratch floor). Measurements used L40 GPUs with a 16-CPU quota and 48 GiB container limit; observed peaks were 14.1 GiB GPU memory and 12.4 GiB container RAM. These allowances include headroom, and smaller hardware has not been established. Check `ariax forge catalog --tool proteina-complexa --json` for availability, model IDs and resource admission.
+Measurements used L40 GPUs with a 16-CPU quota and 48 GiB container limit; observed peaks were 14.1 GiB GPU memory and 12.4 GiB container RAM. These allowances include headroom, and smaller hardware has not been established. Check `ariax forge catalog --tool proteina-complexa --json` for availability, model IDs and resource admission.
 
 ## Explicit ligand RF3 evaluation
 

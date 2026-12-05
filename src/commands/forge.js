@@ -2607,6 +2607,9 @@ async function runAction(ctx) {
     if (!path.posix.isAbsolute(cwd) || (cwd !== '/workspace' && !cwd.startsWith('/workspace/'))
         || cwd.split('/').includes('..')) throw usageError('forge: --cwd must stay under /workspace.');
     if (!ctx.passthrough[0]) throw usageError('forge run: the command after -- must be nonempty.');
+    if (flags.gpus !== undefined && ctx.passthrough.some((tok) => /(?:^|\s)CUDA_VISIBLE_DEVICES=/.test(String(tok)))) {
+      printProgress('Advisory: Forge --gpus restricts visible devices automatically; avoid overriding CUDA_VISIBLE_DEVICES.');
+    }
     const body = { command_id: commandId, tool: required(flags.tool, 'tool'), argv: ctx.passthrough,
       ...(flags.gpus === undefined ? {} : { gpu_ids: gpuSelection(flags.gpus) }),
       cwd: path.posix.normalize(cwd), timeout_seconds: flags['timeout-seconds'] === undefined ? 86400 : number(flags['timeout-seconds'], 'timeout-seconds', { integer: true }) };

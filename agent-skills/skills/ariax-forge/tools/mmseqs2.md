@@ -6,23 +6,7 @@ Input FASTA uses unique accessions in the first header token and amino-acid sequ
 
 ## Discover and register the example
 
-```sh
-ariax skills forge --tool mmseqs2 --json
-ariax skills forge --reference mmseqs2 --read --json
-ariax skills ariax-forge --reference mmseqs2-modes --read --json
-ariax skills forge --reference mmseqs2-fixtures --read --json
-```
-
-Read `data.examples.mmseqs2` from the scoped discovery response and set `EXAMPLES` to that installed directory. It contains `query.fasta`, `target.fasta`, `unmatched.fasta`, `run.sh`, `search-managed.sh` and `check.py`. The registered copies below become `/inputs/mmseqs2/` inside commands. Inspect `ariax forge catalog --tool mmseqs2 --json` for the CPU tool's current resources; use the corresponding tool ID when selecting CUDA or the managed database.
-
-```sh
-ariax forge tools add "$SESSION" --tools mmseqs2 --priority mmseqs2 --json
-ariax forge tools wait "$SESSION" mmseqs2 --wait-timeout 1800 --json
-for name in query.fasta target.fasta unmatched.fasta run.sh search-managed.sh check.py; do
-  ariax forge inputs add "$SESSION" --file "$EXAMPLES/$name" --path "mmseqs2/$name" --json
-done
-ariax forge inputs list "$SESSION" --json
-```
+It contains `query.fasta`, `target.fasta`, `unmatched.fasta`, `run.sh`, `search-managed.sh` and `check.py`. The registered copies below become `/inputs/mmseqs2/` inside commands. Inspect `ariax forge catalog --tool mmseqs2 --json` for the CPU tool's current resources; use the corresponding tool ID when selecting CUDA or the managed database.
 
 Require every registered input ready. Observe an importing input with `ariax forge inputs status "$SESSION" "$INPUT_ID" --json`.
 
@@ -39,8 +23,6 @@ The native commands are visible in `run.sh`. `hits.tsv` contains `query,target,f
 ## Run the CUDA example
 
 ```sh
-ariax forge tools add "$SESSION" --tools mmseqs2-gpu --priority mmseqs2-gpu --json
-ariax forge tools wait "$SESSION" mmseqs2-gpu --wait-timeout 1800 --json
 ariax forge run "$SESSION" --tool mmseqs2-gpu --gpus 0 --wait-ready --wait --wait-timeout 900 --timeout-seconds 600 --json -- sh /inputs/mmseqs2/run.sh /workspace/mmseqs2-gpu /scratch/mmseqs2-gpu gpu
 ```
 
@@ -51,8 +33,6 @@ GPU mode calls `makepaddedseqdb` before searching and runs the same output check
 `mmseqs2-uniref90` requires ≥ 88 GiB total GPU VRAM across visible GPUs (`min_total_vram_gib: 88` in the catalog). Pass `--gpus 0` on a single ≥ 96 GB GPU (such as RTX 6000 Pro, H200, B200, or B300), or `--gpus 0,1` on two 48 GB GPUs (such as 2× L40S):
 
 ```sh
-ariax forge tools add "$SESSION" --tools mmseqs2-uniref90 --priority mmseqs2-uniref90 --json
-ariax forge tools wait "$SESSION" mmseqs2-uniref90 --wait-timeout 1800 --json
 # Use --gpus 0 on a single >=96 GB GPU (RTX 6000 Pro, H200, B200, B300), or --gpus 0,1 on two 48 GB GPUs (2x L40S).
 ariax forge run "$SESSION" --tool mmseqs2-uniref90 --gpus 0 --wait-ready --wait --wait-timeout 1200 --timeout-seconds 900 --json -- sh /inputs/mmseqs2/search-managed.sh /workspace/novelty /scratch/novelty
 ```
@@ -68,9 +48,7 @@ Keep MMseqs2 temp/DB directories in `/scratch/`. For large A3M/alignment batches
 Set `PROJECT` to the session's returned `project_id`.
 
 ```sh
-ariax forge sync "$SESSION" --wait --wait-timeout 1800 --json
 ariax forge files "$PROJECT" --path /workspace --json
-ariax forge finish "$SESSION" --wait --json
 ```
 
-Require a successful flush and `finish` with `release: "released"` and `durability: "saved"`. Retain original candidate accessions, query FASTA, exact argv and database metadata alongside TSVs, A3M files and cluster representatives. Follow the [Files guide](../outputs.md) for saved results and restoration.
+Require a successful flush and `finish` with `release: "released"` and `durability: "saved"`. Retain original candidate accessions, query FASTA, exact argv and database metadata alongside TSVs, A3M files and cluster representatives.

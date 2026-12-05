@@ -18,13 +18,7 @@ For each protein choose a supplied `.a3m`, paired `.csv`, explicit `msa: empty`,
 
 Omitting `msa` requests generation and fails preprocessing without `--use_msa_server`. `--use_msa_server` transmits query sequences to the configured external service (default `https://api.colabfold.com`); use it only within user data-sharing scope. Custom and auto-generated MSAs cannot be mixed in one input. `msa: empty` is explicit single-sequence inference and can reduce accuracy; do not select it merely to solve an OOM or missing file. The native flags are switches: `--use_msa_server false` is invalid. Credentials belong in protected supported environment configuration, not recorded argv or evidence.
 
-Select a compatible service with `--use_msa_server --msa_server_url URL` and
-pairing with `--msa_pairing_strategy greedy` or `complete`. Verify the selected
-custom service's behavior; its end-to-end compatibility remains unverified here.
-No Ariax-hosted MSA service is offered. Follow the service's terms, including
-[ColabFold's serial-query policy](https://github.com/sokrypton/ColabFold#faq)
-from a shared IP. Generated pairing requires a shared nonnegative key on
-nongap homolog rows after the query; query key 0 alone does not establish it.
+Select a compatible service with `--use_msa_server --msa_server_url URL` and pairing with `--msa_pairing_strategy greedy` or `complete`. Verify the selected custom service's behavior; its end-to-end compatibility remains unverified here. No Ariax-hosted MSA service is offered. Follow the service's terms, including [ColabFold's serial-query policy](https://github.com/sokrypton/ColabFold#faq) from a shared IP. Generated pairing requires a shared nonnegative key on nongap homolog rows after the query; query key 0 alone does not establish it.
 
 ## Constraints and templates
 
@@ -52,14 +46,8 @@ For a covalent bond, use `bond: {atom1: [A, 3, SG], atom2: [L, 1, C1]}` only aft
 
 Templates support protein chains with a staged `cif` or `pdb` path, optional `chain_id` (input chains) and `template_id` (template chains). Supply both lists with equal length for an explicit correspondence. Otherwise the native parser searches alignments, which must be inspected before interpreting the run. PDB template subchains can become `A1`, `A2`, `B1`, etc.; inspect actual parsed IDs rather than assuming `A`. Template `force: true` requires a `threshold` in Å. Retain the template bytes, sequence alignment, chain assignment, and any forced tolerance. A template is conditioning, not an independent prediction.
 
-The [mode guide](../tools/boltz2/modes.md) supplies modified, cyclic, covalent,
-template, mixed-polymer and MSA examples. Native MSE-to-MET normalization can
-fail intended MSE identity; the neutral SEP example does not establish
-physiological protonation. Validate the intended chemistry in the selected
-version; this guide has no general chemical repair or structure-to-sequence
-adapter.
+The [mode guide](../tools/boltz2/modes.md) supplies modified, cyclic, covalent, template, mixed-polymer and MSA examples. Native MSE-to-MET normalization can fail intended MSE identity; the neutral SEP example does not establish physiological protonation. Validate the intended chemistry in the selected version; this guide has no general chemical repair or structure-to-sequence adapter.
 
-Directory prediction uses separate input record IDs. Account for each requested
-YAML, including records skipped after preprocessing errors even with exit zero.
+Directory prediction uses separate input record IDs. Account for each requested YAML, including records skipped after preprocessing errors even with exit zero.
 
 Source: [Boltz 2.2.1 parser](https://github.com/jwohlwend/boltz/blob/v2.2.1/src/boltz/data/parse/schema.py). Keep the [native command and complete model mount](../tools/boltz2.md).

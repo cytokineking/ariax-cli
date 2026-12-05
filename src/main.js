@@ -323,9 +323,11 @@ const HELP_TOPICS = {
   'gpu-preferences': gpuPreferences.help,
   abort: abort.help,
   delete: 'ariax delete PROJECT [--yes] [--request-id UUID] [--wait] [--wait-timeout SECONDS]',
-  feedback: 'ariax feedback --type bug|agent-friction|docs-gap|missing-capability|technical-support|feature-request|other --summary TEXT (--message TEXT|- | --file FILE) [--severity blocker|high|medium|low] [--project PROJECT] [--job UUID] [--session UUID] [--command UUID] [--protocol P] [--tool T] [--failed-request-id ID] [--attach-last-error] [--operation-id UUID] [--dry-run]',
+  feedback: `ariax feedback --type bug|agent-friction|docs-gap|missing-capability|technical-support|feature-request|other --summary TEXT (--message TEXT|- | --file FILE) [--severity blocker|high|medium|low] [--project PROJECT] [--job UUID] [--session UUID] [--command UUID] [--protocol P] [--tool T] [--failed-request-id ID] [--attach-last-error] [--operation-id UUID] [--dry-run]
+  Privacy & consent: default ARIAX_AUTO_FEEDBACK=ask requires showing a --dry-run preview/1-line summary and obtaining user consent before sending. Never include API keys/tokens, signed URLs, biological sequences, atomic coordinates, or bulk logs.`,
   runs: 'ariax runs PROJECT [--job JOB_ID] [--limit N] [--cursor TOKEN] [--all]',
-  candidates: 'ariax candidates PROJECT [--view final|all|diagnostics] [--structures-only (BindCraft2 diagnostics)] [--limit N] [--cursor TOKEN] [--all] [--eligible] [--output shortlist.json] [--overwrite] [--details]',
+  candidates: `ariax candidates PROJECT [--view final|all|diagnostics] [--structures-only (BindCraft2 diagnostics)] [--limit N] [--cursor TOKEN] [--all] [--eligible] [--output shortlist.json] [--overwrite] [--details]
+  Note: --eligible keeps only ranking_eligible === true rows; do not use --eligible for BoltzGen or PXDesign (ranking_eligible is null — inspect native pass_filters/pass_* flags instead).`,
   results: 'ariax results PROJECT [--path <artifact-path>] [--download <dir>] [--overwrite] [--limit N] [--cursor TOKEN] [--details]\n       ariax results PROJECT --source storage --path FILE --download DIR [--overwrite]',
   summary: summary.help,
   storage: storage.help,

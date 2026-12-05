@@ -9,6 +9,7 @@ import { resolveBindcraft2BundleResidueMappings, resolveSpecResidueMappings } fr
 import { isBindcraft2, prepareBindcraft2Bundle } from '../bindcraft2-inputs.js';
 import { compactScientificSettings, usesCompactCampaignPresentation } from '../campaign-presentation.js';
 import { checkGpuPolicy } from '../gpu-policy.js';
+import { validateLocalJobSpec } from '../spec-validation.js';
 
 /** @param {{ client: any, flags: Record<string, any>, json: boolean }} ctx */
 export async function run(ctx) {
@@ -24,6 +25,10 @@ export async function run(ctx) {
     err.exitCode = EXIT.USAGE;
     throw err;
   }
+  const localSpecCheck = validateLocalJobSpec(body, {
+    hasInput: ctx.flags.input !== undefined,
+    hasInputDir: ctx.flags['input-dir'] !== undefined,
+  });
   if (protocolId(body.protocol) === 'boltzgen'
       && (body.project_type ?? body.protocol_config?.design_type) !== 'miniprotein-small-molecule'
       && ctx.flags.input === undefined) {
@@ -31,7 +36,7 @@ export async function run(ctx) {
     err.exitCode = EXIT.USAGE;
     throw err;
   }
-  let preparationNotes = [];
+  let preparationNotes = [...localSpecCheck.notes];
   let resolvedMappings = {};
   if (isBindcraft2(body)) {
     if (ctx.flags.input === undefined && ctx.flags['input-dir'] === undefined) {
@@ -45,7 +50,7 @@ export async function run(ctx) {
       inputDir: ctx.flags['input-dir'],
     });
     body = bundle.spec;
-    preparationNotes = Array.isArray(bundle.preparationNotes) ? bundle.preparationNotes : [];
+    preparationNotes = [...localSpecCheck.notes, ...(Array.isArray(bundle.preparationNotes) ? bundle.preparationNotes : [])];
     resolvedMappings = resolveBindcraft2BundleResidueMappings(bundle);
     if (!ctx.json) {
       for (const message of preparationNotes) printProgress(message);
@@ -69,11 +74,13 @@ export async function run(ctx) {
       prompt.close();
     }
     body = prepared.spec;
-    preparationNotes = Array.isArray(prepared.messages) ? prepared.messages : [];
+    preparationNotes = [...localSpecCheck.notes, ...(Array.isArray(prepared.messages) ? prepared.messages : [])];
     resolvedMappings = resolveSpecResidueMappings(prepared.spec, prepared.text, input.targetFilename);
     if (!ctx.json) {
       for (const message of preparationNotes) printProgress(message);
     }
+  } else if (!ctx.json) {
+    for (const message of preparationNotes) printProgress(message);
   }
   await checkGpuPolicy(ctx, body, { source: 'validate' });
   const res = await ctx.client.post('/api/v1/validate', { body });

@@ -4,13 +4,7 @@ Use `mpnn-acceleration` to compare stock and optimized full-backbone sequence de
 
 Use the original soluble-trained checkpoints through --variant soluble and /models/solublempnn. Vanilla weights live under /models/proteinmpnn/vanilla. Supply complete N/CA/C/O coordinates, explicit chains and fixed positions. [The existing MPNN guide](mpnn.md) explains original residue numbering and prepared constraints.
 
-Set `EXAMPLES` from `data.examples["mpnn-acceleration"]` in `ariax skills forge --tool mpnn-acceleration --json`; SESSION is the authorized session UUID. Readiness and each returned command must finish before its dependent command. The installed reference aliases are mpnn-acceleration, mpnn-acceleration-modes and mpnn-acceleration-fixtures under both forge and ariax-forge.
-
 ```sh
-ariax forge tools add "$SESSION" --tools mpnn-acceleration --json
-ariax forge tools wait "$SESSION" mpnn-acceleration --wait-timeout 1800 --json
-ariax forge inputs add "$SESSION" --file "$EXAMPLES/protein.pdb" --path mpnn-acceleration/protein.pdb --json
-ariax forge inputs add "$SESSION" --file "$EXAMPLES/prepare.py" --path mpnn-acceleration/prepare.py --json
 ariax forge run "$SESSION" --tool mpnn-acceleration --gpus 0 --wait-ready --wait --wait-timeout 1800 --timeout-seconds 1800 --json -- python /inputs/mpnn-acceleration/prepare.py --pdb /inputs/mpnn-acceleration/protein.pdb --out /workspace/mpnn-acceleration/batch
 ariax forge run "$SESSION" --tool mpnn-acceleration --gpus 0 --wait-ready --wait --wait-timeout 1800 --timeout-seconds 1800 --json -- mpnn-acceleration --mode off --variant vanilla --jsonl_path /workspace/mpnn-acceleration/batch/parsed.jsonl --fixed_positions_jsonl /workspace/mpnn-acceleration/batch/fixed.jsonl --model_name v_48_020 --seed 37 --num_seq_per_target 2 --batch_size 1 --sampling_temp 0.3 --save_score 1 --save_probs 1 --out_folder /workspace/mpnn-acceleration/off
 ariax forge run "$SESSION" --tool mpnn-acceleration --gpus 0 --wait-ready --wait --wait-timeout 1800 --timeout-seconds 1800 --json -- mpnn-acceleration --mode exact --variant vanilla --jsonl_path /workspace/mpnn-acceleration/batch/parsed.jsonl --fixed_positions_jsonl /workspace/mpnn-acceleration/batch/fixed.jsonl --model_name v_48_020 --seed 37 --num_seq_per_target 2 --batch_size 1 --sampling_temp 0.3 --save_score 1 --save_probs 1 --out_folder /workspace/mpnn-acceleration/exact

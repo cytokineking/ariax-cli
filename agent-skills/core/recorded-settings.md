@@ -1,29 +1,7 @@
 # Recorded settings and configuration export
 
-Use `ariax runs` to inspect accepted job settings, or export a reusable job
-configuration:
+Use `ariax runs PROJECT [--job JOB_ID] --json` to inspect accepted settings and `ariax projects export PROJECT --output job.json` to save a reusable `job_spec`.
 
-```sh
-ariax runs PROJECT --json
-ariax runs PROJECT --job JOB_ID --json
-ariax projects export PROJECT --output job.json
-```
-
-Run records contain accepted settings and available input/engine metadata.
-Older jobs can report settings as unavailable. Use job status and results to
-inspect execution; the current default engine cannot identify an older run.
-
-Export writes the public `job_spec` to the output file and reports metadata on
-stdout. It preserves saved settings, including historical property spellings
-and explicit advanced controls. It does not download inputs. Keep original
-target structures, MSAs, scaffold files and preparation outputs separately.
-PXDesign regenerates its MSA; fetching an RCSB identifier again can return
-changed source data.
-
-To reuse an export, review the live schema, prepare its required inputs and
-validate before submitting. `ariax submit` creates a new billable campaign
-with the server-selected engine. `ariax restart` continues a paused campaign
-with its compatible recorded engine and existing scientific settings.
-
-Candidate tables and outputs describe current project state. Download the
-tables and structures you need before continuation or reranking changes them.
+- Older jobs may report settings as unavailable; current schema defaults never establish which engine ran a historical campaign.
+- Export preserves saved settings (including historical spellings) but **does not download inputs** — keep original structures, MSAs, scaffolds, and preparation outputs separately (RCSB entries can change; PXDesign regenerates MSAs).
+- To reuse an export, reconcile against the live schema, prepare inputs, and validate before `ariax submit` (creates a new billable campaign; `ariax restart` continues a paused project with its recorded engine). Download needed candidate tables/structures before continuation overwrites them.

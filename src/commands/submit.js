@@ -19,6 +19,7 @@ import { isBindcraft2, prepareBindcraft2Bundle, requiredBindcraft2Inputs } from 
 import { bindCraft2ProgressSummary } from '../bindcraft2-progress.js';
 import { campaignStatusLines, compactCampaign, compactSubmission, usesCompactCampaignPresentation } from '../campaign-presentation.js';
 import { checkGpuPolicy } from '../gpu-policy.js';
+import { validateLocalJobSpec } from '../spec-validation.js';
 
 /** @param {{ client: any, flags: Record<string, any>, json: boolean, config: { rootDir: string } }} ctx */
 export async function run(ctx) {
@@ -60,6 +61,13 @@ export async function run(ctx) {
   }
   if (flags.input !== undefined && flags['input-dir'] !== undefined) {
     throw usageError('submit: choose only one input source: --input or --input-dir.');
+  }
+  const localSpecCheck = validateLocalJobSpec(spec, {
+    hasInput: flags.input !== undefined,
+    hasInputDir: flags['input-dir'] !== undefined,
+  });
+  if (!ctx.json) {
+    for (const note of localSpecCheck.notes) printProgress(note);
   }
   if (protocolId(spec.protocol) === 'boltzgen'
       && (spec.project_type ?? spec.protocol_config?.design_type) !== 'miniprotein-small-molecule'

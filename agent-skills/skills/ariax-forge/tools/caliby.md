@@ -7,22 +7,12 @@ Read [modes and interpretation](caliby/modes.md) for defaults, constraints, term
 Discover installed example paths:
 
 ```sh
-ariax skills forge --tool caliby --json
-ariax skills forge --reference caliby --read --json
-ariax skills ariax-forge --reference caliby-modes --read --json
-```
-
-Set `EXAMPLES` to `data.examples.caliby`. Run `python3 "$EXAMPLES/prepare.py" "$EXAMPLES/1crn.pdb" ./caliby-inputs` (locally or in a Forge session) and register the generated files under `caliby/monomer/1crn.pdb`, `caliby/multichain/pair.pdb` and `caliby/constraints.csv` with `ariax forge inputs add SESSION --file FILE --path PATH`; wait for each input to be ready. The synthetic pair is two copies separated by 25 Å and checks chain handling.
-
-Select the tool with `ariax forge tools add "$SESSION" --tools caliby` and run with `--wait-ready --wait`:
-
-```sh
 ariax forge run "$SESSION" --tool caliby --gpus 0 --wait-ready --wait --wait-timeout 1800 --json -- caliby clean input_cfg.pdb_dir=/inputs/caliby/monomer out_dir=/workspace/caliby/clean-monomer num_workers=1
 ariax forge run "$SESSION" --tool caliby --gpus 0 --wait-ready --wait --wait-timeout 1800 --json -- caliby design ckpt_name_or_path=caliby out_dir=/workspace/caliby/caliby/monomer/design num_workers=1 sampling_cfg_overrides.batch_size=1 input_cfg.pdb_dir=/workspace/caliby/clean-monomer pos_constraint_csv=/inputs/caliby/constraints.csv sampling_cfg_overrides.num_seqs_per_pdb=2
 ariax forge run "$SESSION" --tool caliby --gpus 0 --wait-ready --wait --wait-timeout 180 --json -- caliby-check design /workspace/caliby/caliby/monomer/design/seq_des_outputs.csv --input /workspace/caliby/clean-monomer/1crn.cif --rows 2
 ```
 
-Installed `commands.json` contains cleaning, Protpardelle1c generation, design and scoring argv for the small monomer and multichain examples. Select entries for the model and operation you need; execute dependencies sequentially and wait for completion after each. Use each `check` argv when present. [Example instructions](examples/caliby/README.md) explain ensemble preflight and expected outputs.
+Installed `commands.json` contains cleaning, Protpardelle1c generation, design and scoring argv for the small monomer and multichain examples. Select entries for the model and operation you need; execute dependencies sequentially and wait for completion after each. Use each `check` argv when present. Example instructions explain ensemble preflight and expected outputs.
 
 Design saves `seq_des_outputs.csv`, generated CIFs and `config.yaml`. Use `seq` for each designed sequence; `input_seq` records the primary sequence after any explicit sequence overrides. Chains are separated by `:`. Scores are in `U`, a total Potts energy with lower values favored within the same model/backbone/settings. Values have no calibrated physical unit. Scoring writes `score_outputs.csv` and optional local conditionals. Inspect terminal errors and logs if a command fails; do not treat missing rows as candidates.
 

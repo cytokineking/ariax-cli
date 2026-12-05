@@ -9,17 +9,21 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { validateLocalJobSpec } from '../src/spec-validation.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN_PATH = path.join(REPO_ROOT, 'bin', 'ariax.js');
 
 const BUDGETS = Object.freeze({
-  agentSkillsTotalBytes: 1_500_000,
+  agentSkillsTotalBytes: 800_000,
   rootSkillMaxLines: 35,
-  rootSkillMaxBytes: 3_500,
-  forgeSkillMaxLines: 110,
-  forgeSkillMaxBytes: 8_500,
+  rootSkillMaxBytes: 2_500,
+  forgeSkillMaxLines: 60,
+  forgeSkillMaxBytes: 4_500,
   forgeToolGuideMaxBytes: 20_000,
+  readmeMaxBytes: 2_048,
+  agentsMdMaxBytes: 1_024,
+  contributingMaxBytes: 1_024,
   skillsJsonMaxBytes: 6_000,
   discoverJsonMaxBytes: 6_000,
 });
@@ -29,10 +33,14 @@ const LEAK_PATTERNS = Object.freeze([
   { name: 'authorized remote host', re: /authorized remote host/i },
   { name: 'internal-development', re: /internal-development/i },
   { name: '/workspace/bNN', re: /\/workspace\/b[0-9]{2}\b/i },
+  { name: 'internal campaign batch ID', re: /\bB(?:4[0-9]|5[0-9]|6[0-9]|7[0-9])[a-z]?\b/ },
+  { name: 'private R2 bucket', re: /ariax-model-artifacts/i },
+  { name: 'ghost science fixture ref', re: /data\.examples\.science|\bipsae-preflight\b|\bboltz2-fixtures\b/i },
   { name: 'coordinator review', re: /coordinator review/i },
 ]);
 
 const STALE_TIMEOUT_RE = /forge (?:sync|watch|tools wait)[^\n]* --timeout\b/;
+const STALE_TOOLS_ADD_RE = /\bariax forge tools add\b/;
 const FORGE_CLOSE_RE = /\bariax forge close\b/;
 const ALLOWED_CLOSE_RE = /--force|\bemergency\b/i;
 
@@ -193,6 +201,25 @@ function checkManifestsAndSize() {
     }
   }
 
+  const cfPath = path.join(REPO_ROOT, 'customer-files.json');
+  if (fs.existsSync(cfPath)) {
+    const cf = JSON.parse(fs.readFileSync(cfPath, 'utf8'));
+    if (!Array.isArray(cf)) {
+      fail('manifest', 'customer-files.json must be an array.');
+    } else {
+      const cfSort = isStrictCodePointSortedUnique(cf);
+      if (!cfSort.ok) {
+        fail('manifest', `customer-files.json is not strictly sorted/deduplicated at index ${cfSort.index}: "${cfSort.prev}" before "${cfSort.curr}".`);
+      }
+      for (const entry of cf) {
+        if (!fs.existsSync(path.join(REPO_ROOT, entry))) {
+          fail('manifest', `customer-files.json entry missing on disk (ghost entry): ${entry}`);
+        }
+      }
+      metrics.customer_files_entries = cf.length;
+    }
+  }
+
   const skillFiles = walkFiles(path.join(REPO_ROOT, 'agent-skills'));
   const totalBytes = skillFiles.reduce((sum, rel) => sum + fs.statSync(path.join(REPO_ROOT, rel)).size, 0);
   metrics.agent_skills_files = skillFiles.length;
@@ -218,33 +245,52 @@ function checkContextBudgets() {
   }
 
   const forgeSkillPath = path.join(REPO_ROOT, 'agent-skills', 'skills', 'ariax-forge', 'SKILL.md');
-  const forgeSkillRaw = fs.readFileSync(forgeSkillPath, 'utf8');
-  const forgeSkillLines = countNonEmptyOrBodyLines(forgeSkillRaw);
-  const forgeSkillBytes = Buffer.byteLength(forgeSkillRaw, 'utf8');
-  metrics.forge_skill_lines = forgeSkillLines;
-  metrics.forge_skill_bytes = forgeSkillBytes;
-  if (forgeSkillLines > BUDGETS.forgeSkillMaxLines) {
-    fail('budget', `agent-skills/skills/ariax-forge/SKILL.md has ${forgeSkillLines} lines (ceiling ${BUDGETS.forgeSkillMaxLines}).`);
-  }
-  if (forgeSkillBytes > BUDGETS.forgeSkillMaxBytes) {
-    fail('budget', `agent-skills/skills/ariax-forge/SKILL.md is ${forgeSkillBytes} bytes (ceiling ${BUDGETS.forgeSkillMaxBytes}).`);
+  if (fs.existsSync(forgeSkillPath)) {
+    const forgeSkillRaw = fs.readFileSync(forgeSkillPath, 'utf8');
+    const forgeSkillLines = countNonEmptyOrBodyLines(forgeSkillRaw);
+    const forgeSkillBytes = Buffer.byteLength(forgeSkillRaw, 'utf8');
+    metrics.forge_skill_lines = forgeSkillLines;
+    metrics.forge_skill_bytes = forgeSkillBytes;
+    if (forgeSkillLines > BUDGETS.forgeSkillMaxLines) {
+      fail('budget', `agent-skills/skills/ariax-forge/SKILL.md has ${forgeSkillLines} lines (ceiling ${BUDGETS.forgeSkillMaxLines}).`);
+    }
+    if (forgeSkillBytes > BUDGETS.forgeSkillMaxBytes) {
+      fail('budget', `agent-skills/skills/ariax-forge/SKILL.md is ${forgeSkillBytes} bytes (ceiling ${BUDGETS.forgeSkillMaxBytes}).`);
+    }
   }
 
   const toolsDir = path.join(REPO_ROOT, 'agent-skills', 'skills', 'ariax-forge', 'tools');
-  let maxToolBytes = 0;
-  let maxToolName = '';
-  for (const entry of fs.readdirSync(toolsDir, { withFileTypes: true })) {
-    if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
-    const size = fs.statSync(path.join(toolsDir, entry.name)).size;
-    if (size > maxToolBytes) {
-      maxToolBytes = size;
-      maxToolName = entry.name;
+  if (fs.existsSync(toolsDir)) {
+    let maxToolBytes = 0;
+    let maxToolName = '';
+    for (const entry of fs.readdirSync(toolsDir, { withFileTypes: true })) {
+      if (!entry.isFile() || !entry.name.endsWith('.md')) continue;
+      const size = fs.statSync(path.join(toolsDir, entry.name)).size;
+      if (size > maxToolBytes) {
+        maxToolBytes = size;
+        maxToolName = entry.name;
+      }
+      if (size > BUDGETS.forgeToolGuideMaxBytes) {
+        fail('budget', `agent-skills/skills/ariax-forge/tools/${entry.name} is ${size} bytes (ceiling ${BUDGETS.forgeToolGuideMaxBytes}).`);
+      }
     }
-    if (size > BUDGETS.forgeToolGuideMaxBytes) {
-      fail('budget', `agent-skills/skills/ariax-forge/tools/${entry.name} is ${size} bytes (ceiling ${BUDGETS.forgeToolGuideMaxBytes}).`);
+    metrics.max_forge_tool_guide = maxToolName ? `${maxToolName} (${maxToolBytes} bytes)` : 'none';
+  }
+
+  for (const [rel, ceiling] of [
+    ['README.md', BUDGETS.readmeMaxBytes],
+    ['AGENTS.md', BUDGETS.agentsMdMaxBytes],
+    ['CONTRIBUTING.md', BUDGETS.contributingMaxBytes],
+  ]) {
+    const abs = path.join(REPO_ROOT, rel);
+    if (fs.existsSync(abs)) {
+      const size = fs.statSync(abs).size;
+      metrics[`${rel.toLowerCase().replace(/[^a-z0-9]+/g, '_')}_bytes`] = size;
+      if (size > ceiling) {
+        fail('budget', `${rel} is ${size} bytes (ceiling ${ceiling}).`);
+      }
     }
   }
-  metrics.max_forge_tool_guide = `${maxToolName} (${maxToolBytes} bytes)`;
 
   const skillsOut = runCli(['skills', '--json']);
   const skillsBytes = Buffer.byteLength(skillsOut, 'utf8');
@@ -269,16 +315,22 @@ function checkContextBudgets() {
 
 // 3 & 4. Stale flags / anti-patterns + internal leak prevention
 function checkStaleFlagsAndLeaks() {
-  const mdFiles = walkFiles(path.join(REPO_ROOT, 'agent-skills')).filter((f) => f.endsWith('.md'));
+  const topDocs = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'SECURITY.md', 'evaluation/README.md']
+    .filter((rel) => fs.existsSync(path.join(REPO_ROOT, rel)));
+  const mdFiles = [...topDocs, ...walkFiles(path.join(REPO_ROOT, 'agent-skills')).filter((f) => f.endsWith('.md'))];
   const srcFiles = walkFiles(path.join(REPO_ROOT, 'src')).filter((f) => f.endsWith('.js'));
 
   for (const rel of mdFiles) {
     const content = fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8');
     const lines = content.split(/\r?\n/);
+    const isForgeToolGuide = rel.startsWith('agent-skills/skills/ariax-forge/tools/');
     for (let i = 0; i < lines.length; i += 1) {
       const line = lines[i];
       if (STALE_TIMEOUT_RE.test(line)) {
         fail('stale-flag', `${rel}:${i + 1}: uses deprecated --timeout on forge sync/watch/tools wait -> ${line.trim()}`);
+      }
+      if (isForgeToolGuide && STALE_TOOLS_ADD_RE.test(line)) {
+        fail('stale-flag', `${rel}:${i + 1}: recommends \`ariax forge tools add\` inside a tool guide (fails on fixed-image sessions) -> ${line.trim()}`);
       }
       if (FORGE_CLOSE_RE.test(line) && !ALLOWED_CLOSE_RE.test(line)) {
         fail('anti-pattern', `${rel}:${i + 1}: happy-path \`ariax forge close\` without --force/emergency -> ${line.trim()}`);
@@ -305,9 +357,11 @@ function checkStaleFlagsAndLeaks() {
   }
 }
 
-// 5. Zero broken relative markdown file links AND heading anchors across agent-skills/**/*.md
+// 5. Zero broken relative markdown file links AND heading anchors across repo docs & agent-skills/**/*.md
 function checkMarkdownLinksAndAnchors() {
-  const mdFiles = walkFiles(path.join(REPO_ROOT, 'agent-skills')).filter((f) => f.endsWith('.md'));
+  const topDocs = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'SECURITY.md', 'evaluation/README.md']
+    .filter((rel) => fs.existsSync(path.join(REPO_ROOT, rel)));
+  const mdFiles = [...topDocs, ...walkFiles(path.join(REPO_ROOT, 'agent-skills')).filter((f) => f.endsWith('.md'))];
   const anchorCache = new Map();
   const getAnchors = (absPath) => {
     if (!anchorCache.has(absPath)) {
@@ -360,72 +414,116 @@ function checkMarkdownLinksAndAnchors() {
 // 6. Tool-guide & core reference resolution
 function checkGuideAndCoreResolution() {
   const matrixPath = path.join(REPO_ROOT, 'agent-skills', 'skills', 'ariax-forge', 'tools', 'capabilities', 'matrix.md');
-  const matrix = fs.readFileSync(matrixPath, 'utf8');
-  const tools = new Set();
-  for (const line of matrix.split(/\r?\n/)) {
-    if (!line.startsWith('|')) continue;
-    const cols = line.split('|').map((s) => s.trim());
-    if (cols.length < 4 || cols[1] === 'Task' || cols[1] === 'Status' || cols[1].startsWith('---')) continue;
-    for (const match of cols[2].matchAll(/`([a-z0-9][a-z0-9._-]*)`/g)) {
-      tools.add(match[1]);
-    }
-  }
-
-  let resolvedTools = 0;
-  for (const tool of [...tools].sort()) {
-    try {
-      const out = runCli(['skills', 'forge', '--tool', tool, '--read', '--json']);
-      const parsed = JSON.parse(out);
-      if (!parsed?.data?.content || !parsed?.data?.path) {
-        fail('guide-resolution', `skills forge --tool ${tool} --read --json returned empty content or path.`);
-      } else {
-        resolvedTools += 1;
+  if (fs.existsSync(matrixPath)) {
+    const matrix = fs.readFileSync(matrixPath, 'utf8');
+    const tools = new Set();
+    for (const line of matrix.split(/\r?\n/)) {
+      if (!line.startsWith('|')) continue;
+      const cols = line.split('|').map((s) => s.trim());
+      if (cols.length < 4 || cols[1] === 'Task' || cols[1] === 'Status' || cols[1].startsWith('---')) continue;
+      for (const match of cols[2].matchAll(/`([a-z0-9][a-z0-9._-]*)`/g)) {
+        tools.add(match[1]);
       }
-    } catch (err) {
-      fail('guide-resolution', `skills forge --tool ${tool} --read --json failed: ${err.message}`);
     }
+
+    let resolvedTools = 0;
+    for (const tool of [...tools].sort()) {
+      try {
+        const out = runCli(['skills', 'forge', '--tool', tool, '--read', '--json']);
+        const parsed = JSON.parse(out);
+        if (!parsed?.data?.content || !parsed?.data?.path) {
+          fail('guide-resolution', `skills forge --tool ${tool} --read --json returned empty content or path.`);
+        } else {
+          resolvedTools += 1;
+        }
+      } catch (err) {
+        fail('guide-resolution', `skills forge --tool ${tool} --read --json failed: ${err.message}`);
+      }
+    }
+    metrics.matrix_tools_resolved = `${resolvedTools}/${tools.size}`;
   }
-  metrics.matrix_tools_resolved = `${resolvedTools}/${tools.size}`;
 
   const coreDir = path.join(REPO_ROOT, 'agent-skills', 'core');
-  const coreFiles = fs.readdirSync(coreDir).filter((f) => f.endsWith('.md')).sort();
-  let resolvedCore = 0;
-  for (const file of coreFiles) {
-    const refName = file.slice(0, -3);
+  if (fs.existsSync(coreDir)) {
+    const coreFiles = fs.readdirSync(coreDir).filter((f) => f.endsWith('.md')).sort();
+    let resolvedCore = 0;
+    for (const file of coreFiles) {
+      const refName = file.slice(0, -3);
+      try {
+        const out = runCli(['skills', '--reference', refName, '--read', '--json']);
+        const parsed = JSON.parse(out);
+        const expected = path.join(coreDir, file);
+        if (parsed?.data?.path !== expected || !parsed?.data?.content) {
+          fail('core-resolution', `skills --reference ${refName} --read --json resolved to "${parsed?.data?.path}" (expected "${expected}").`);
+        } else {
+          resolvedCore += 1;
+        }
+      } catch (err) {
+        fail('core-resolution', `skills --reference ${refName} --read --json failed: ${err.message}`);
+      }
+    }
+    metrics.core_refs_resolved = `${resolvedCore}/${coreFiles.length}`;
+  }
+
+  // Dual recovery disambiguation (when both guides exist)
+  const expectedForge = path.join(REPO_ROOT, 'agent-skills', 'skills', 'ariax-forge', 'references', 'recovery.md');
+  const expectedCore = path.join(REPO_ROOT, 'agent-skills', 'core', 'recovery.md');
+  if (fs.existsSync(expectedForge)) {
     try {
-      const out = runCli(['skills', '--reference', refName, '--read', '--json']);
-      const parsed = JSON.parse(out);
-      const expected = path.join(coreDir, file);
-      if (parsed?.data?.path !== expected || !parsed?.data?.content) {
-        fail('core-resolution', `skills --reference ${refName} --read --json resolved to "${parsed?.data?.path}" (expected "${expected}").`);
-      } else {
-        resolvedCore += 1;
+      const forgeRecovery = JSON.parse(runCli(['skills', 'forge', '--reference', 'recovery', '--read', '--json']));
+      if (forgeRecovery?.data?.path !== expectedForge) {
+        fail('recovery-disambiguation', `skills forge --reference recovery resolved to "${forgeRecovery?.data?.path}", expected "${expectedForge}".`);
       }
     } catch (err) {
-      fail('core-resolution', `skills --reference ${refName} --read --json failed: ${err.message}`);
+      fail('recovery-disambiguation', `skills forge --reference recovery failed: ${err.message}`);
     }
   }
-  metrics.core_refs_resolved = `${resolvedCore}/${coreFiles.length}`;
+  if (fs.existsSync(expectedCore)) {
+    try {
+      const coreRecovery = JSON.parse(runCli(['skills', '--reference', 'recovery', '--read', '--json']));
+      if (coreRecovery?.data?.path !== expectedCore) {
+        fail('recovery-disambiguation', `skills --reference recovery resolved to "${coreRecovery?.data?.path}", expected "${expectedCore}".`);
+      }
+    } catch (err) {
+      fail('recovery-disambiguation', `skills --reference recovery failed: ${err.message}`);
+    }
+  }
+}
 
-  // Dual recovery disambiguation
-  try {
-    const forgeRecovery = JSON.parse(runCli(['skills', 'forge', '--reference', 'recovery', '--read', '--json']));
-    const expectedForge = path.join(REPO_ROOT, 'agent-skills', 'skills', 'ariax-forge', 'references', 'recovery.md');
-    if (forgeRecovery?.data?.path !== expectedForge) {
-      fail('recovery-disambiguation', `skills forge --reference recovery resolved to "${forgeRecovery?.data?.path}", expected "${expectedForge}".`);
+// 7b. Python script syntax check & bundled example contract validation
+function checkPythonAndExamples() {
+  const pyFiles = ['agent-skills', 'test']
+    .flatMap((dir) => walkFiles(path.join(REPO_ROOT, dir)))
+    .filter((f) => f.endsWith('.py'));
+  if (pyFiles.length) {
+    const res = spawnSync(
+      'python3',
+      ['-B', '-c', 'import ast, pathlib, sys\nfor p in sys.argv[1:]:\n  ast.parse(pathlib.Path(p).read_text(encoding="utf-8"), filename=p)\n', ...pyFiles.map((rel) => path.join(REPO_ROOT, rel))],
+      {
+        cwd: REPO_ROOT,
+        encoding: 'utf8',
+      },
+    );
+    if (res.status !== 0) {
+      fail('py-syntax', `python3 ast.parse failed: ${(res.stderr || res.stdout || '').trim()}`);
     }
-  } catch (err) {
-    fail('recovery-disambiguation', `skills forge --reference recovery failed: ${err.message}`);
+    metrics.py_files_checked = `${pyFiles.length}/${pyFiles.length}`;
   }
-  try {
-    const coreRecovery = JSON.parse(runCli(['skills', '--reference', 'recovery', '--read', '--json']));
-    const expectedCore = path.join(REPO_ROOT, 'agent-skills', 'core', 'recovery.md');
-    if (coreRecovery?.data?.path !== expectedCore) {
-      fail('recovery-disambiguation', `skills --reference recovery resolved to "${coreRecovery?.data?.path}", expected "${expectedCore}".`);
+
+  const examplesDir = path.join(REPO_ROOT, 'agent-skills', 'examples');
+  const exampleFiles = walkFiles(examplesDir)
+    .filter((rel) => rel.endsWith('.json') && !rel.endsWith('/cases.json'));
+  let okExamples = 0;
+  for (const rel of exampleFiles) {
+    try {
+      const spec = JSON.parse(fs.readFileSync(path.join(REPO_ROOT, rel), 'utf8'));
+      validateLocalJobSpec(spec, { enforceRemoteInputRules: false });
+      okExamples += 1;
+    } catch (err) {
+      fail('example-contract', `${rel}: ${err.message}`);
     }
-  } catch (err) {
-    fail('recovery-disambiguation', `skills --reference recovery failed: ${err.message}`);
   }
+  metrics.examples_validated = `${okExamples}/${exampleFiles.length}`;
 }
 
 // 7. Syntax check (`node --check`) across all .js files in bin/, src/, scripts/, test/
@@ -460,14 +558,18 @@ function checkPhase6Surface() {
 
   // 8a. skills --reference implies --read, skills <protocol> --doc outputs, and skills --list
   try {
-    const refRes = JSON.parse(runCli(['skills', '--reference', 'managed-projects', '--json']));
-    if (!refRes?.data?.content || !refRes.data.content.includes('./prepared/input.pdb')) {
-      fail('phase6-skills', 'skills --reference managed-projects without --read must return content referencing ./prepared/input.pdb.');
+    if (fs.existsSync(path.join(REPO_ROOT, 'agent-skills', 'core', 'managed-projects.md'))) {
+      const refRes = JSON.parse(runCli(['skills', '--reference', 'managed-projects', '--json']));
+      if (!refRes?.data?.content || !refRes.data.content.includes('./prepared/input.pdb')) {
+        fail('phase6-skills', 'skills --reference managed-projects without --read must return content referencing ./prepared/input.pdb.');
+      }
     }
-    const docRes = JSON.parse(runCli(['skills', 'boltzgen', '--doc', 'outputs', '--json']));
     const expectedDoc = path.join(REPO_ROOT, 'agent-skills', 'skills', 'ariax-boltzgen', 'outputs.md');
-    if (docRes?.data?.path !== expectedDoc || !docRes?.data?.content) {
-      fail('phase6-skills', `skills boltzgen --doc outputs resolved to "${docRes?.data?.path}", expected "${expectedDoc}".`);
+    if (fs.existsSync(expectedDoc)) {
+      const docRes = JSON.parse(runCli(['skills', 'boltzgen', '--doc', 'outputs', '--json']));
+      if (docRes?.data?.path !== expectedDoc || !docRes?.data?.content) {
+        fail('phase6-skills', `skills boltzgen --doc outputs resolved to "${docRes?.data?.path}", expected "${expectedDoc}".`);
+      }
     }
     const listRes = JSON.parse(runCli(['skills', '--list', '--json']));
     if (!Array.isArray(listRes?.data?.protocols) || !listRes.data.protocols.length) {
@@ -487,18 +589,23 @@ function checkPhase6Surface() {
       const payload = JSON.parse(inst.stdout);
       const target = payload?.data?.targets?.[0];
       const coreDir = path.join(tmpSkillRoot, '.codex', 'skills', 'ariax', 'core');
-      const expectedCoreFiles = fs.readdirSync(path.join(REPO_ROOT, 'agent-skills', 'core')).filter((f) => f.endsWith('.md'));
-      if (!target?.written || !fs.existsSync(path.join(coreDir, 'interpretation.md')) || target.core_files_written !== expectedCoreFiles.length) {
+      const repoCoreDir = path.join(REPO_ROOT, 'agent-skills', 'core');
+      const expectedCoreFiles = fs.existsSync(repoCoreDir)
+        ? fs.readdirSync(repoCoreDir).filter((f) => f.endsWith('.md'))
+        : [];
+      if (!target?.written || target.core_files_written !== expectedCoreFiles.length) {
         fail('phase6-skills-install', `skills install did not copy all ${expectedCoreFiles.length} core/*.md files alongside SKILL.md.`);
       }
       const statusOk = JSON.parse(runCapture(['skills', 'status', '--target', 'codex', '--scope', 'project', '--json'], { cwd: tmpSkillRoot }).stdout);
       if (statusOk?.data?.targets?.[0]?.status !== 'installed' || statusOk?.data?.targets?.[0]?.core_files_synced !== true) {
         fail('phase6-skills-install', `skills status expected installed+synced after install, got ${JSON.stringify(statusOk?.data?.targets?.[0])}`);
       }
-      fs.rmSync(path.join(coreDir, 'interpretation.md'));
-      const statusDrift = JSON.parse(runCapture(['skills', 'status', '--target', 'codex', '--scope', 'project', '--json'], { cwd: tmpSkillRoot }).stdout);
-      if (statusDrift?.data?.targets?.[0]?.status !== 'outdated') {
-        fail('phase6-skills-install', `skills status should report outdated when a core/*.md file is missing, got ${statusDrift?.data?.targets?.[0]?.status}`);
+      if (expectedCoreFiles.length) {
+        fs.rmSync(path.join(coreDir, expectedCoreFiles[0]));
+        const statusDrift = JSON.parse(runCapture(['skills', 'status', '--target', 'codex', '--scope', 'project', '--json'], { cwd: tmpSkillRoot }).stdout);
+        if (statusDrift?.data?.targets?.[0]?.status !== 'outdated') {
+          fail('phase6-skills-install', `skills status should report outdated when a core/*.md file is missing, got ${statusDrift?.data?.targets?.[0]?.status}`);
+        }
       }
     }
   } catch (err) {
@@ -579,19 +686,21 @@ function checkPhase6Surface() {
   }
 
   // A customer-installed model must lead to a readable guide, including offline.
-  try {
-    const { data } = JSON.parse(runCli([
-      'discover', '--query', 'OpenDDE v2 antibody design', '--json',
-      '--base-url', 'http://127.0.0.1:1', '--allow-custom-origin', '--timeout', '1000',
-    ]));
-    const [command, ...args] = data.forge_guides[0].next_command.split(' ');
-    const guide = JSON.parse(runCli(args)).data;
-    if (data.recommended_execution !== 'forge' || command !== 'ariax' || guide.id !== 'opendde-v2'
-        || !fs.statSync(path.join(guide.examples[guide.id], 'egfrviii.py')).isFile()) {
-      fail('guide-resolution', 'OpenDDE v2 discovery must open the guide and its packaged antibody example.');
+  if (fs.existsSync(path.join(REPO_ROOT, 'agent-skills', 'skills', 'ariax-forge', 'references', 'opendde-v2.md'))) {
+    try {
+      const { data } = JSON.parse(runCli([
+        'discover', '--query', 'OpenDDE v2 antibody design', '--json',
+        '--base-url', 'http://127.0.0.1:1', '--allow-custom-origin', '--timeout', '1000',
+      ]));
+      const [command, ...args] = data.forge_guides[0].next_command.split(' ');
+      const guide = JSON.parse(runCli(args)).data;
+      if (data.recommended_execution !== 'forge' || command !== 'ariax' || guide.id !== 'opendde-v2'
+          || !fs.statSync(path.join(guide.examples[guide.id], 'egfrviii.py')).isFile()) {
+        fail('guide-resolution', 'OpenDDE v2 discovery must open the guide and its packaged antibody example.');
+      }
+    } catch (err) {
+      fail('guide-resolution', `OpenDDE v2 discover-to-guide check failed: ${err.message}`);
     }
-  } catch (err) {
-    fail('guide-resolution', `OpenDDE v2 discover-to-guide check failed: ${err.message}`);
   }
 
   // 8g. Clean EPIPE exit when downstream consumer closes stdout early
@@ -613,6 +722,7 @@ checkStaleFlagsAndLeaks();
 checkMarkdownLinksAndAnchors();
 checkGuideAndCoreResolution();
 checkJsSyntax();
+checkPythonAndExamples();
 checkPhase6Surface();
 
 console.log('Agent surface gate metrics:');

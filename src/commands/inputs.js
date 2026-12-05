@@ -18,6 +18,7 @@ import {
   stableJson,
 } from '../input-manifest.js';
 import { inspectBindcraft2Bundle, isBindcraft2, prepareBindcraft2Bundle, writeBindcraft2Bundle } from '../bindcraft2-inputs.js';
+import { validateLocalJobSpec } from '../spec-validation.js';
 
 const SUBCOMMAND_HELP = Object.freeze({
   inspect: `ariax inputs inspect (--input FILE | --input-dir DIR | --pdb ID) [-f job.json] [--residues SPEC] [--full] [--details]
@@ -150,11 +151,17 @@ export async function run(ctx) {
   const job = ctx.flags.file !== undefined ? readJob(String(ctx.flags.file)) : null;
   if (job && isBindcraft2(job.spec)) {
     if (ctx.flags.pdb !== undefined) throw usageError('BindCraft2 inputs use --input FILE or --input-dir DIR; RCSB bundle preparation is not supported.');
+    const localSpecCheck = validateLocalJobSpec(job.spec, {
+      hasInput: ctx.flags.input !== undefined,
+      hasInputDir: ctx.flags['input-dir'] !== undefined,
+      enforceRemoteInputRules: false,
+    });
     const bundle = prepareBindcraft2Bundle({
       spec: job.spec,
       inputFile: ctx.flags.input,
       inputDir: ctx.flags['input-dir'],
     });
+    bundle.preparationNotes = [...localSpecCheck.notes, ...(bundle.preparationNotes ?? [])];
     bundle.manifest.prepared_by = {
       name: 'ariax-cli', version: ctx.currentBuild.version, channel: ctx.currentBuild.channel,
       source_revision: ctx.currentBuild.source_revision, source_dirty: ctx.currentBuild.source_dirty,
@@ -208,6 +215,11 @@ export async function run(ctx) {
     let resolvedMappings = {};
     if (job) {
       try {
+        const localSpecCheck = validateLocalJobSpec(job.spec, {
+          hasInput: ctx.flags.input !== undefined,
+          hasInputDir: ctx.flags['input-dir'] !== undefined,
+          enforceRemoteInputRules: false,
+        });
         const prepared = await prepareStructureInput({spec:job.spec, text:input.text, targetFilename:input.targetFilename});
         prepareRequired = Boolean(
           (Array.isArray(prepared.transforms) && prepared.transforms.length > 0)
@@ -220,7 +232,7 @@ export async function run(ctx) {
           prepared_sha256: sha256(Buffer.from(prepared.text)),
           job_sha256: sha256(stableJson(prepared.spec)),
           transforms: prepared.transforms,
-          preparation_notes: prepared.messages,
+          preparation_notes: [...localSpecCheck.notes, ...prepared.messages],
         };
         resolvedMappings = resolveSpecResidueMappings(prepared.spec, prepared.text, input.targetFilename);
       } catch (error) {
@@ -242,7 +254,15 @@ export async function run(ctx) {
     return;
   }
 
+  const localSpecCheck = validateLocalJobSpec(job.spec, {
+    hasInput: ctx.flags.input !== undefined,
+    hasInputDir: ctx.flags['input-dir'] !== undefined,
+    enforceRemoteInputRules: false,
+  });
   const prepared = await prepareStructureInput({spec:job.spec, text:input.text, targetFilename:input.targetFilename});
+  if (localSpecCheck.notes.length) {
+    prepared.messages = [...localSpecCheck.notes, ...(prepared.messages ?? [])];
+  }
   // The saved copy/job must be exactly what the existing submit command will use.
   const repeated = await prepareStructureInput({spec:prepared.spec, text:prepared.text, targetFilename:input.targetFilename});
   if (repeated.text !== prepared.text || stableJson(repeated.spec) !== stableJson(prepared.spec)) {

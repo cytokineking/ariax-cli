@@ -4,8 +4,6 @@ These tools calculate JMS constituent scores from a matching sequence and struct
 
 The demonstrated input is 46-residue 1CRN chain A. Larger-input capacity remains unmeasured. These quantities have no established experimental stability accuracy.
 
-Set `EXAMPLES` to `data.examples["jms-components"]` from the scoped discovery response; `SESSION` is your authorized session UUID. Read the [score definitions](jms-components/semantics.md) before combining results.
-
 ## Scientific inputs and outputs
 
 ESM2 uses the exact `facebook/esm2_t33_650M_UR50D` checkpoint. It masks every residue separately and computes mean target-token NLL. `esm_pp` is its exponential, and `log_esm_score` is its negative. A fresh result includes per-residue NLL and the mask batch size. CLS/SEP are context only. Sequences are single-record FASTA containing only the 20 canonical amino acids. The input validator rejects truncation and lengths above 1022; the demonstrated example has 46 residues, so this validator limit is not a measured capacity guarantee.
@@ -19,17 +17,6 @@ The 1CRN PDB (`1crn.pdb`) and FASTA (`1crn.fasta`) retain known crambin chain A,
 ## Run available tools
 
 For a deployment that exposes these tools, select them and wait for each required tool to be ready:
-
-```sh
-ariax forge tools add "$SESSION" --tools jms-esm2,jms-mpnn,jms-esmfold,jms-aggregate --json
-ariax forge tools wait "$SESSION" jms-esm2 --wait-timeout 7200 --json
-ariax forge tools wait "$SESSION" jms-mpnn --wait-timeout 7200 --json
-ariax forge tools wait "$SESSION" jms-esmfold --wait-timeout 7200 --json
-ariax forge tools wait "$SESSION" jms-aggregate --wait-timeout 7200 --json
-ariax forge inputs add "$SESSION" --file "$EXAMPLES/1crn.fasta" --path jms/1crn.fasta --json
-ariax forge inputs add "$SESSION" --file "$EXAMPLES/1crn.pdb" --path jms/1crn.pdb --json
-ariax forge inputs list "$SESSION" --json
-```
 
 Require host available and both inputs ready. Keep the returned input/command IDs. Choose a fresh output directory for every run; existing directories are rejected. GPU commands use an explicitly assigned device and require CUDA. These runs do not build or install models on the user's workstation.
 
@@ -69,9 +56,7 @@ For large multi-candidate sweeps, write bulk per-candidate directories under `/s
 Set `PROJECT` to the session's returned `project_id`.
 
 ```sh
-ariax forge sync "$SESSION" --wait --wait-timeout 1800 --json
 ariax forge files "$PROJECT" --path /workspace/jms --json
-ariax forge finish "$SESSION" --wait --json
 ```
 
-Require a successful flush and `finish` with `release: "released"` and `durability: "saved"`. Keep NPZ arrays, PDB exports, JSON results and exact argv together. Follow the [Files guide](../outputs.md) for saved-result links, remote export and restoration, and [Forge recovery](../references/recovery.md) for pause and same-project resume.
+Require a successful flush and `finish` with `release: "released"` and `durability: "saved"`. Keep NPZ arrays, PDB exports, JSON results and exact argv together../references/recovery.md) for pause and same-project resume.

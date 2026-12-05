@@ -6,15 +6,7 @@ Read [Boltz inputs](../references/boltz2-inputs.md), [native output meanings](..
 
 ## Installed example
 
-Run `ariax skills forge --tool boltz2-acceleration --json`; set `EXAMPLES` from `data.examples.boltz2-acceleration`. Both `forge` and `ariax-forge` resolve reference `boltz2-acceleration`. `SESSION` is an authorized live session with this tool in its catalog. Require an available host and ready tool.
-
-```sh
-ariax forge tools add "$SESSION" --tools boltz2-acceleration --priority boltz2-acceleration --json
-ariax forge tools wait "$SESSION" boltz2-acceleration --wait-timeout 1800 --json
-ariax forge inputs add "$SESSION" --file "$EXAMPLES/complex.yaml" --path boltz2-acceleration/complex.yaml --json
-ariax forge inputs add "$SESSION" --file "$EXAMPLES/check_modes.py" --path boltz2-acceleration/check_modes.py --json
-ariax forge inputs list "$SESSION" --json
-```
+Both `forge` and `ariax-forge` resolve reference `boltz2-acceleration`. `SESSION` is an authorized live session with this tool in its catalog. Require an available host and ready tool.
 
 Require both registered paths ready. Use a fresh output root for each prediction, especially after changing inputs: native 2.2.1 can reuse processed inputs. This example uses synthetic eight-residue chains A/B and explicit single-sequence inference (`msa: empty`). It demonstrates execution and provides no binder validation.
 

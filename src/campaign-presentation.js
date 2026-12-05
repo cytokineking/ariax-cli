@@ -19,6 +19,16 @@ function isBindcraft2Protocol(value) {
   return normalizeProtocol(value) === 'bindcraft2';
 }
 
+function isBindcraftV15Protocol(value) {
+  const p = normalizeProtocol(value);
+  return p === 'bindcraft' || p === 'bindcraft-v1.5';
+}
+
+function isEsmfold2Protocol(value) {
+  const p = normalizeProtocol(value);
+  return p === 'esmfold2-pipeline' || p === 'esmfold2';
+}
+
 function isManagedProtocol(value) {
   return MANAGED_PROTOCOLS.has(normalizeProtocol(value));
 }
@@ -345,6 +355,10 @@ export function compactCampaign(project, fallbackId = null) {
     const latestJobId = firstKnown(source.latest_job_id, jobsList[0]?.id);
     const jobCount = count(firstKnown(source.job_count, jobsList.length || null));
     const warnings = Array.isArray(source.warnings) ? source.warnings.filter((w) => typeof w === 'string') : [];
+    if (isEsmfold2Protocol(settings.protocol) && accepted !== null && accepted > 0) {
+      const esmNote = `ESMFold2-pipeline: legacy project accepted_designs (${accepted}) counts completed validations (esmfold2_progress.counts.validated), not final ranking-eligible candidates; use \`ariax candidates ${projectId} --view final\` (meta.total) as the authoritative final-eligible count.`;
+      if (!warnings.some((w) => /completed validations/i.test(w))) warnings.push(esmNote);
+    }
     const action = !TERMINAL.has(lifecycle) && lifecycle !== 'paused'
       ? { code: 'wait', command: `ariax status ${projectId} --wait`, reason: 'Wait for a terminal lifecycle state.' }
       : (lifecycle === 'failed' || lifecycle === 'aborted' || lifecycle === 'cancelled')
@@ -662,6 +676,29 @@ export function compactCandidate(candidate) {
   };
 }
 
+export function bindcraftPlaceholderNote(data, meta = {}) {
+  const isBc15 = isBindcraftV15Protocol(meta?.engine) || isBindcraftV15Protocol(meta?.protocol)
+    || (Array.isArray(data) && data.some((row) => isBindcraftV15Protocol(row?.engine ?? row?.protocol)));
+  if (!isBc15) return null;
+  const rawBackend = String(meta?.scoring_backend ?? data?.find?.((r) => r?.scoring_backend)?.scoring_backend ?? '').trim().toLowerCase();
+  const usePyrosetta = meta?.use_pyrosetta ?? data?.find?.((r) => typeof r?.use_pyrosetta === 'boolean')?.use_pyrosetta;
+  if (rawBackend === 'pyrosetta' || usePyrosetta === true) return null;
+  if (rawBackend === 'openmm') {
+    return 'BindCraft v1.5 openmm backend: all eight Rosetta-derived energy, H-bond, and PackStat columns are fixed placeholders (do not rank or filter on them).';
+  }
+  const hasTmolPlaceholders = Array.isArray(data) && data.some((row) => {
+    const metrics = Array.isArray(row?.metrics) ? row.metrics : [];
+    const byName = new Map(metrics.map((m) => [String(m?.name ?? ''), m?.value]));
+    return byName.get('PackStat') === 0.65
+      && byName.get('n_InterfaceUnsatHbonds') === 1
+      && (byName.get('InterfaceUnsatHbondsPercentage') === 0 || byName.get('InterfaceUnsatHbondsPercentage') === '0.0%');
+  });
+  if (rawBackend === 'tmol' || usePyrosetta === false || hasTmolPlaceholders) {
+    return 'BindCraft v1.5 tmol backend: dG, Binder_Energy_Score, dG/dSASA, n_InterfaceHbonds, and InterfaceHbondsPercentage are computed; PackStat (0.65), n_InterfaceUnsatHbonds (1), and InterfaceUnsatHbondsPercentage (0.0%) are fixed placeholders (never rank on them, and never compare tmol dG numerically against PyRosetta REU).';
+  }
+  return null;
+}
+
 export function compactCandidateResult(data, meta = {}, filter = null) {
   const candidates = data.map(compactCandidate);
   const commonReasons = candidates.length > 1
@@ -672,6 +709,9 @@ export function compactCandidateResult(data, meta = {}, filter = null) {
       candidate.ranking.reasons = candidate.ranking.reasons.filter((reason) => !commonReasons.includes(reason));
     }
   }
+  const placeholderNote = bindcraftPlaceholderNote(data, meta);
+  const notes = [...commonReasons];
+  if (placeholderNote && !notes.includes(placeholderNote)) notes.push(placeholderNote);
   const hoistedSources = Array.isArray(meta.sources) && meta.sources.length
     ? meta.sources
     : [...new Set(data.map((row) => row?.source).filter((src) => typeof src === 'string' && src))];
@@ -709,7 +749,7 @@ export function compactCandidateResult(data, meta = {}, filter = null) {
       has_more: typeof meta.next_cursor === 'string' && meta.next_cursor.length > 0,
       ...(meta.truncated_by_page_limit ? { truncated_by_page_limit: true, max_pages: meta.max_pages } : {}),
       ...(hoistedSources.length ? { sources: hoistedSources } : {}),
-      ...(commonReasons.length ? { notes: commonReasons } : {}),
+      ...(notes.length ? { notes } : {}),
       ...(filter ? { eligibility_filter: filter } : {}),
     },
   };

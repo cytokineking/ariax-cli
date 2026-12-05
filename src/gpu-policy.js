@@ -12,6 +12,11 @@ const CORE = Object.freeze({
   'esmfold2-pipeline': ['H100', 'A100_80GB', 'RTX6000PRO'],
 });
 
+const DISALLOWED = Object.freeze({
+  pxdesign: new Set(['RTX6000PRO', 'RTX5000PRO', 'RTX5090', 'B200', 'B300']),
+  'esmfold2-pipeline': new Set(['T4', 'L4', 'A10G', 'RTX4090', 'RTX5090', 'A100_40GB', 'L40S', 'A6000', 'RTX6000ADA', 'RTX5000PRO']),
+});
+
 // Match the server's documented preference aliases for the core classes.
 export function canonicalGpu(value) {
   if (typeof value !== 'string') return null;
@@ -20,6 +25,11 @@ export function canonicalGpu(value) {
     L40: 'L40S',
     A100: 'A100_80GB', A10080GB: 'A100_80GB', A100_80G: 'A100_80GB',
     A10040GB: 'A100_40GB', A100_40G: 'A100_40GB',
+    RTX_4090: 'RTX4090',
+    RTX_5090: 'RTX5090',
+    RTX_A6000: 'A6000',
+    RTX_6000_ADA: 'RTX6000ADA',
+    RTX_6000_PRO: 'RTX6000PRO',
     RTXPRO6000: 'RTX6000PRO', RTX_PRO6000: 'RTX6000PRO',
     'RTX PRO 6000': 'RTX6000PRO',
   };
@@ -59,6 +69,19 @@ export async function checkGpuPolicy(ctx, spec, { source = 'job', saved = false,
     throw policyError(protocol, allowed, core, action, `${source}: allowed_gpus must be a nonempty array of GPU names`);
   }
   const selected = new Set(allowed.map(canonicalGpu));
+  const blocked = DISALLOWED[protocol];
+  if (blocked) {
+    const unsupported = [...selected].filter((gpu) => blocked.has(gpu));
+    if (unsupported.length) {
+      throw policyError(
+        protocol,
+        allowed,
+        core,
+        action,
+        `${source}: allowed_gpus includes unsupported GPU class(es) (${unsupported.join(', ')})`,
+      );
+    }
+  }
   if (!core.some((gpu) => selected.has(gpu))) {
     throw policyError(protocol, allowed, core, action, `${source}: allowed_gpus has no compatible core GPU`);
   }

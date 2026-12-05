@@ -28,21 +28,6 @@ Source: [2.2.1 writer](https://github.com/jwohlwend/boltz/blob/v2.2.1/src/boltz/
 
 ## Molecular and affinity output check
 
-The [mode guide](../tools/boltz2/modes.md) uses `examples/boltz2/check_modes.py`.
-Run it in the Boltz environment against the actual `boltz_results_…` directory
-and originating staged YAML. It uses native Boltz-2 tokenization, compares CIF
-atom/residue identity to processed arrays, reports original numeric chain
-indices, and checks matching PAE/pLDDT for every requested rank. It retains the
-native MSA query/row/pairing information and template chain correspondence.
+The [mode guide](../tools/boltz2/modes.md) uses `examples/boltz2/check_modes.py`. Run it in the Boltz environment against the actual `boltz_results_…` directory and originating staged YAML. It uses native Boltz-2 tokenization, compares CIF atom/residue identity to processed arrays, reports original numeric chain indices, and checks matching PAE/pLDDT for every requested rank. It retains the native MSA query/row/pairing information and template chain correspondence.
 
-For ligand cases, include `--mols-dir /models/boltz2/mols`. Chemical inspection
-compares the processed RDKit molecule's isomeric SMILES and heavy-atom names,
-reports formal charge and any standardization change, and preserves the CCD
-representation for review. It reads trusted native output from the originating
-run. A missing chemical check remains visible and cannot qualify molecular
-identity. Affinity requires both ensemble heads and the matching top-ranked
-pre-affinity structure. Neither a passing check nor an imported example establishes
-scientific accuracy or measured binding. Native MSE-to-MET normalization fails
-intended MSE identity; a neutral SEP specification does not establish physiological
-protonation. Native AtomV2 stores atom names, while modified-polymer element
-checks use CIF and charge reports explicitly use CCD data.
+For ligand cases, include `--mols-dir /models/boltz2/mols`. Chemical inspection compares the processed RDKit molecule's isomeric SMILES and heavy-atom names, reports formal charge and any standardization change, and preserves the CCD representation for review. It reads trusted native output from the originating run. A missing chemical check remains visible and cannot qualify molecular identity. Affinity requires both ensemble heads and the matching top-ranked pre-affinity structure. Neither a passing check nor an imported example establishes scientific accuracy or measured binding. Native MSE-to-MET normalization fails intended MSE identity; a neutral SEP specification does not establish physiological protonation. Native AtomV2 stores atom names, while modified-polymer element checks use CIF and charge reports explicitly use CCD data.

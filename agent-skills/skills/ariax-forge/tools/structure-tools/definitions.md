@@ -12,15 +12,6 @@
 | Foldseek E-value / bits | Native structure-search significance and alignment bit score for the selected database and settings. Database choice affects interpretation. |
 | Foldseek `qtmscore` / `ttmscore` | Native aligned structural scores normalized by query/target lengths. Do not substitute them for full complex interface scores. |
 
-The adapter selects one model and author chain IDs. Insertion codes, residue
-names, heterogen identities and explicit alternate-location policy stay with
-results. Atom-only PDB/mmCIF conversion does not retain all metadata categories.
-Standard-protein FASTA omits nonstandard/non-protein residues and lists the
-unmapped polymer residues explicitly; use its residue map when relating sequence
-positions back to the structure.
+The adapter selects one model and author chain IDs. Insertion codes, residue names, heterogen identities and explicit alternate-location policy stay with results. Atom-only PDB/mmCIF conversion does not retain all metadata categories. Standard-protein FASTA omits nonstandard/non-protein residues and lists the unmapped polymer residues explicitly; use its residue map when relating sequence positions back to the structure.
 
-PDBFixer repairs standard protein atoms/hydrogens. Loop reconstruction, explicit
-solvation, arbitrary ligand/cofactor parameterization, exhaustive geometry
-validation and non-protein confidence scoring are outside this adapter's current
-interface. Direct native tools may expose additional options; using one requires
-recorded settings and validation of the actual inputs, correspondence and outputs.
+PDBFixer repairs standard protein atoms/hydrogens. Loop reconstruction, explicit solvation, arbitrary ligand/cofactor parameterization, exhaustive geometry validation and non-protein confidence scoring are outside this adapter's current interface. Direct native tools may expose additional options; using one requires recorded settings and validation of the actual inputs, correspondence and outputs.
