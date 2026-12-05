@@ -48,10 +48,13 @@ GPU mode calls `makepaddedseqdb` before searching and runs the same output check
 
 ## Search the full managed snapshot
 
+`mmseqs2-uniref90` requires ≥ 88 GiB total GPU VRAM across visible GPUs (`min_total_vram_gib: 88` in the catalog). Pass `--gpus 0` on a single ≥ 96 GB GPU (such as RTX 6000 Pro, H200, B200, or B300), or `--gpus 0,1` on two 48 GB GPUs (such as 2× L40S):
+
 ```sh
 ariax forge tools add "$SESSION" --tools mmseqs2-uniref90 --priority mmseqs2-uniref90 --json
 ariax forge tools wait "$SESSION" mmseqs2-uniref90 --wait-timeout 1800 --json
-ariax forge run "$SESSION" --tool mmseqs2-uniref90 --gpus 0,1 --wait-ready --wait --wait-timeout 1200 --timeout-seconds 900 --json -- sh /inputs/mmseqs2/search-managed.sh /workspace/novelty /scratch/novelty
+# Use --gpus 0 on a single >=96 GB GPU (RTX 6000 Pro, H200, B200, B300), or --gpus 0,1 on two 48 GB GPUs (2x L40S).
+ariax forge run "$SESSION" --tool mmseqs2-uniref90 --gpus 0 --wait-ready --wait --wait-timeout 1200 --timeout-seconds 900 --json -- sh /inputs/mmseqs2/search-managed.sh /workspace/novelty /scratch/novelty
 ```
 
 The snapshot contains every UniRef90 representative from that release. Header descriptions are removed; complete accessions remain. Its prepared directory and metadata mount read-only. Reserve the catalog's disk requirement for cold download/extraction and keep the query/output files through Files. The beta-globin control should return a strong beta-globin match. Inspect accessions and thresholds in every result.

@@ -44,12 +44,15 @@ Candidates outside the selected three remain in the exclusions table.
 
 Prepare `base`, `design-qc` and `mmseqs2-uniref90`. The search helper requires
 MMseqs2 18-8cc5c and the complete named database at
-`/models/mmseqs2-uniref90-2026-03`. Its supplied profile selects two L40S GPUs;
-observed devices exposed 46,068–49,140 MiB each. The profile calls for 110 GiB
-usable RAM, eight CPUs, 256 GiB tool disk and 512 GiB usable staging space.
-Use the current catalog for asset preparation and search resource requirements.
-Physical 32-GiB and single-80-GB GPU profiles are not established by this example.
-The report consumer needs Python 3; `qc.py` uses Gemmi 0.7.3 in `design-qc`.
+`/models/mmseqs2-uniref90-2026-03`. The demonstrated benchmark ran on two L40S
+GPUs (`--gpus 0,1`; observed devices exposed 46,068–49,140 MiB each). A single
+≥ 96 GB GPU (such as RTX 6000 Pro, H200, B200, or B300) also meets
+`mmseqs2-uniref90`'s ≥ 88 GiB total VRAM floor with `--gpus 0`, while single
+32–80 GB GPUs remain below the total VRAM requirement. The profile calls for
+110 GiB usable RAM, eight CPUs, 256 GiB tool disk and 512 GiB usable staging
+space; use the current catalog for asset preparation and search resource
+requirements. The report consumer needs Python 3; `qc.py` uses Gemmi 0.7.3 in
+`design-qc`.
 
 After the registered inputs and selected tools are ready:
 
@@ -65,6 +68,7 @@ helper records the same UUID in its run metadata:
 
 ```sh
 ariax forge run "$SESSION" --tool design-qc --command-id "$QC_COMMAND" --timeout-seconds 120 --json -- python3 /inputs/campaign-benchmark/qc.py /workspace/benchmark --input prepared/qc-input.json --out /workspace/benchmark/new/qc --command-id "$QC_COMMAND"
+# Demonstrated on 2x L40S (--gpus 0,1); use --gpus 0 on a single >=96 GB GPU (RTX 6000 Pro, H200, B200, B300).
 ariax forge run "$SESSION" --tool mmseqs2-uniref90 --gpus 0,1 --command-id "$SEARCH_COMMAND" --timeout-seconds 900 --json -- python3 /inputs/campaign-benchmark/search.py /workspace/benchmark --selection prepared/selection.json --fasta prepared/queries.fasta --out /workspace/benchmark/new/search --scratch /scratch/benchmark-search --command-id "$SEARCH_COMMAND"
 ```
 
