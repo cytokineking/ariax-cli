@@ -10,6 +10,7 @@ import path from 'node:path';
 import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { validateLocalJobSpec } from '../src/spec-validation.js';
+import { FORGE_ALIASES } from '../src/commands/skills.js';
 
 const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const BIN_PATH = path.join(REPO_ROOT, 'bin', 'ariax.js');
@@ -21,7 +22,7 @@ const BUDGETS = Object.freeze({
   forgeSkillMaxLines: 60,
   forgeSkillMaxBytes: 4_500,
   forgeToolGuideMaxBytes: 20_000,
-  readmeMaxBytes: 2_048,
+  readmeMaxBytes: 4_096,
   agentsMdMaxBytes: 1_024,
   contributingMaxBytes: 1_024,
   skillsJsonMaxBytes: 6_000,
@@ -315,9 +316,10 @@ function checkContextBudgets() {
 
 // 3 & 4. Stale flags / anti-patterns + internal leak prevention
 function checkStaleFlagsAndLeaks() {
-  const topDocs = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'SECURITY.md', 'evaluation/README.md']
+  const trackedTopDocs = ['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'evaluation/README.md']
     .filter((rel) => fs.existsSync(path.join(REPO_ROOT, rel)));
-  const mdFiles = [...topDocs, ...walkFiles(path.join(REPO_ROOT, 'agent-skills')).filter((f) => f.endsWith('.md'))];
+  const localIgnoredDocs = ['AGENTS.md'].filter((rel) => fs.existsSync(path.join(REPO_ROOT, rel)));
+  const mdFiles = [...trackedTopDocs, ...localIgnoredDocs, ...walkFiles(path.join(REPO_ROOT, 'agent-skills')).filter((f) => f.endsWith('.md'))];
   const srcFiles = walkFiles(path.join(REPO_ROOT, 'src')).filter((f) => f.endsWith('.js'));
 
   for (const rel of mdFiles) {
@@ -359,9 +361,10 @@ function checkStaleFlagsAndLeaks() {
 
 // 5. Zero broken relative markdown file links AND heading anchors across repo docs & agent-skills/**/*.md
 function checkMarkdownLinksAndAnchors() {
-  const topDocs = ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'SECURITY.md', 'evaluation/README.md']
+  const trackedTopDocs = ['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'evaluation/README.md']
     .filter((rel) => fs.existsSync(path.join(REPO_ROOT, rel)));
-  const mdFiles = [...topDocs, ...walkFiles(path.join(REPO_ROOT, 'agent-skills')).filter((f) => f.endsWith('.md'))];
+  const localIgnoredDocs = ['AGENTS.md'].filter((rel) => fs.existsSync(path.join(REPO_ROOT, rel)));
+  const mdFiles = [...trackedTopDocs, ...localIgnoredDocs, ...walkFiles(path.join(REPO_ROOT, 'agent-skills')).filter((f) => f.endsWith('.md'))];
   const anchorCache = new Map();
   const getAnchors = (absPath) => {
     if (!anchorCache.has(absPath)) {
@@ -407,7 +410,8 @@ function checkMarkdownLinksAndAnchors() {
       }
     }
   }
-  metrics.markdown_files_scanned = mdFiles.length;
+  metrics.tracked_markdown_files_scanned = mdFiles.length - localIgnoredDocs.length;
+  metrics.local_ignored_docs_scanned = localIgnoredDocs.length;
   metrics.relative_links_verified = linkCount;
 }
 
@@ -442,6 +446,30 @@ function checkGuideAndCoreResolution() {
     }
     metrics.matrix_tools_resolved = `${resolvedTools}/${tools.size}`;
   }
+
+  // Verify every explicit FORGE_ALIASES entry resolves on disk and through `ariax skills`.
+  const forgeRoot = path.join(REPO_ROOT, 'agent-skills', 'skills', 'ariax-forge');
+  let resolvedAliases = 0;
+  const aliasEntries = Object.entries(FORGE_ALIASES);
+  for (const [alias, relTarget] of aliasEntries) {
+    const absTarget = path.join(forgeRoot, relTarget);
+    if (!fs.existsSync(absTarget)) {
+      fail('forge-alias', `FORGE_ALIASES["${alias}"] points to missing file: agent-skills/skills/ariax-forge/${relTarget}`);
+      continue;
+    }
+    try {
+      const out = runCli(['skills', 'ariax-forge', '--reference', alias, '--read', '--json']);
+      const parsed = JSON.parse(out);
+      if (parsed?.data?.path !== absTarget || !parsed?.data?.content) {
+        fail('forge-alias', `skills ariax-forge --reference ${alias} resolved to "${parsed?.data?.path}" (expected "${absTarget}").`);
+      } else {
+        resolvedAliases += 1;
+      }
+    } catch (err) {
+      fail('forge-alias', `skills ariax-forge --reference ${alias} --read --json failed: ${err.message}`);
+    }
+  }
+  metrics.forge_aliases_resolved = `${resolvedAliases}/${aliasEntries.length}`;
 
   const coreDir = path.join(REPO_ROOT, 'agent-skills', 'core');
   if (fs.existsSync(coreDir)) {

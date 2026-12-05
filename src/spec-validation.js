@@ -15,6 +15,17 @@ const STANDARD_AA = new Set([
 const BINDCRAFT_PROJECT_TYPES = new Set(['miniprotein', 'peptide']);
 const BINDCRAFT_SCORING_BACKENDS = new Set(['tmol', 'openmm', 'pyrosetta']);
 const BINDCRAFT_RANK_BY = new Set(['i_pTM', 'ipSAE']);
+const BINDCRAFT_V2_OPTION_KEYS = Object.freeze([
+  'scoring_backend',
+  'trajectory_cache',
+  'attempts_per_length',
+  'accepted_per_length',
+  'rank_by',
+]);
+const BINDCRAFT_PROTOCOL_CONFIG_KEYS = new Set([
+  ...BINDCRAFT_V2_OPTION_KEYS,
+  'design_override',
+]);
 const BINDCRAFT2_RUNTIME_IDENTITY_FIELDS = Object.freeze([
   'engine_version',
   'engine_commit',
@@ -30,6 +41,7 @@ const BOLTZGEN_PROJECT_TYPES = new Set([
   'miniprotein',
 ]);
 const ESMFOLD2_DESIGN_TYPES = new Set(['miniprotein', 'vhh', 'scfv']);
+const ESMFOLD2_CANONICAL_UPLOAD_KEYS = new Set(['pdbs/input.pdb', 'pdbs/input.cif']);
 const PXDESIGN_TOP_LEVEL_FIELDS = Object.freeze([
   'chains',
   'binder_length',
@@ -66,30 +78,69 @@ function validateLengthRange(lengths, label, { minFloor, maxCeiling } = {}) {
 }
 
 function validateBindCraft(spec) {
-  if (spec.project_type !== undefined) {
-    const pt = String(spec.project_type).trim();
+  let effectiveProjectType = 'miniprotein';
+  if (spec.project_type !== undefined && spec.project_type !== null) {
+    const pt = String(spec.project_type).trim().toLowerCase();
     if (!BINDCRAFT_PROJECT_TYPES.has(pt)) {
       throw invalid(
-        `BindCraft v1.5 supports project_type "miniprotein" or "peptide" (got "${pt}").`,
+        `BindCraft v1.5 supports project_type "miniprotein" or "peptide" (got "${spec.project_type}").`,
         'Use bindcraft2 or boltzgen for VHH/antibody, cyclic-peptide, helicon, or small-molecule campaigns.',
       );
     }
-    if (spec.lengths !== undefined) {
-      if (pt === 'miniprotein') validateLengthRange(spec.lengths, 'BindCraft v1.5 miniprotein lengths', { minFloor: 31 });
-      if (pt === 'peptide') validateLengthRange(spec.lengths, 'BindCraft v1.5 peptide lengths', { minFloor: 8, maxCeiling: 30 });
+    effectiveProjectType = pt;
+  }
+  if (spec.lengths !== undefined && spec.lengths !== null) {
+    if (effectiveProjectType === 'miniprotein') {
+      validateLengthRange(spec.lengths, 'BindCraft v1.5 miniprotein lengths', { minFloor: 31 });
+    } else if (effectiveProjectType === 'peptide') {
+      validateLengthRange(spec.lengths, 'BindCraft v1.5 peptide lengths', { minFloor: 8, maxCeiling: 30 });
     }
   }
-  if (spec.scoring_backend !== undefined) {
-    const backend = String(spec.scoring_backend).trim();
+
+  let cfg = {};
+  if (spec.protocol_config !== undefined && spec.protocol_config !== null) {
+    if (!isPlainObject(spec.protocol_config)) {
+      throw invalid('BindCraft v1.5 protocol_config must be an object.');
+    }
+    cfg = spec.protocol_config;
+    const unknown = Object.keys(cfg).filter((key) => !BINDCRAFT_PROTOCOL_CONFIG_KEYS.has(key)).sort();
+    if (unknown.length) {
+      throw invalid(`Unsupported BindCraft v1.5 protocol_config fields: ${unknown.join(', ')}.`);
+    }
+    if (cfg.design_override !== undefined && cfg.design_override !== null && typeof cfg.design_override !== 'boolean') {
+      throw invalid('BindCraft v1.5 protocol_config.design_override must be a boolean.');
+    }
+  }
+
+  const merged = {};
+  for (const key of BINDCRAFT_V2_OPTION_KEYS) {
+    const inCfg = Object.hasOwn(cfg, key) && cfg[key] !== undefined && cfg[key] !== null;
+    const inTop = Object.hasOwn(spec, key) && spec[key] !== undefined && spec[key] !== null;
+    if (inCfg && inTop && cfg[key] !== spec[key]) {
+      throw invalid(`Conflicting values for BindCraft v1.5 ${key} between top-level and protocol_config.`);
+    }
+    if (inCfg) merged[key] = cfg[key];
+    else if (inTop) merged[key] = spec[key];
+  }
+
+  const hasUsePyrosetta = Object.hasOwn(spec, 'use_pyrosetta')
+    && spec.use_pyrosetta !== undefined
+    && spec.use_pyrosetta !== null;
+  if (hasUsePyrosetta && typeof spec.use_pyrosetta !== 'boolean') {
+    throw invalid('BindCraft v1.5 use_pyrosetta must be a boolean.');
+  }
+
+  if (Object.hasOwn(merged, 'scoring_backend')) {
+    if (typeof merged.scoring_backend !== 'string') {
+      throw invalid('BindCraft v1.5 scoring_backend must be "tmol", "openmm", or "pyrosetta".');
+    }
+    const backend = merged.scoring_backend.trim().toLowerCase();
     if (!BINDCRAFT_SCORING_BACKENDS.has(backend)) {
       throw invalid(
-        `BindCraft v1.5 scoring_backend must be "tmol", "openmm", or "pyrosetta" (got "${backend}").`,
+        `BindCraft v1.5 scoring_backend must be "tmol", "openmm", or "pyrosetta" (got "${merged.scoring_backend}").`,
       );
     }
-    if (spec.use_pyrosetta !== undefined) {
-      if (typeof spec.use_pyrosetta !== 'boolean') {
-        throw invalid('BindCraft v1.5 use_pyrosetta must be a boolean.');
-      }
+    if (hasUsePyrosetta) {
       const expected = backend === 'pyrosetta';
       if (spec.use_pyrosetta !== expected) {
         throw invalid(
@@ -99,23 +150,35 @@ function validateBindCraft(spec) {
       }
     }
   }
-  if (spec.trajectory_cache === false
-      && (spec.attempts_per_length !== undefined || spec.accepted_per_length !== undefined)) {
+
+  let trajectoryCache = true;
+  if (Object.hasOwn(merged, 'trajectory_cache')) {
+    if (typeof merged.trajectory_cache !== 'boolean') {
+      throw invalid('BindCraft v1.5 trajectory_cache must be a boolean.');
+    }
+    trajectoryCache = merged.trajectory_cache;
+  }
+
+  const hasAttempts = Object.hasOwn(merged, 'attempts_per_length');
+  const hasAccepted = Object.hasOwn(merged, 'accepted_per_length');
+  if (!trajectoryCache && (hasAttempts || hasAccepted)) {
     throw invalid(
       'BindCraft v1.5 attempts_per_length and accepted_per_length cannot be set when trajectory_cache is false.',
       'Either set trajectory_cache: true or remove attempts_per_length and accepted_per_length.',
     );
   }
   for (const field of ['attempts_per_length', 'accepted_per_length']) {
-    if (spec[field] !== undefined) {
-      const value = spec[field];
+    if (Object.hasOwn(merged, field)) {
+      const value = merged[field];
       if (!Number.isSafeInteger(value) || value < 1 || value > 50) {
         throw invalid(`BindCraft v1.5 ${field} must be an integer between 1 and 50.`);
       }
     }
   }
-  if (spec.rank_by !== undefined && !BINDCRAFT_RANK_BY.has(String(spec.rank_by))) {
-    throw invalid(`BindCraft v1.5 rank_by must be "i_pTM" or "ipSAE" (got "${spec.rank_by}").`);
+  if (Object.hasOwn(merged, 'rank_by')) {
+    if (typeof merged.rank_by !== 'string' || !BINDCRAFT_RANK_BY.has(merged.rank_by.trim())) {
+      throw invalid(`BindCraft v1.5 rank_by must be "i_pTM" or "ipSAE" (got "${merged.rank_by}").`);
+    }
   }
 }
 
@@ -136,23 +199,24 @@ function validateBindCraft2(spec, notes) {
         );
       }
     }
-    if (advanced.confidence_floor !== undefined) {
+    if (advanced.confidence_floor !== undefined && advanced.confidence_floor !== null) {
       const cf = advanced.confidence_floor;
       if (typeof cf !== 'number' || !Number.isFinite(cf) || cf < 0 || cf > 1) {
         throw invalid('BindCraft2 protocol_config.advanced.confidence_floor must be a finite number between 0 and 1.');
       }
     }
-    if (advanced.mutate_gate_draws !== undefined) {
+    if (advanced.mutate_gate_draws !== undefined && advanced.mutate_gate_draws !== null) {
       const draws = advanced.mutate_gate_draws;
       if (!Number.isSafeInteger(draws) || draws < 1 || draws > 8) {
         throw invalid('BindCraft2 protocol_config.advanced.mutate_gate_draws must be an integer between 1 and 8.');
       }
     }
-    if (advanced.aa_bias !== undefined) {
+    if (advanced.aa_bias !== undefined && advanced.aa_bias !== null) {
       if (!isPlainObject(advanced.aa_bias)) {
         throw invalid('BindCraft2 protocol_config.advanced.aa_bias must be an object mapping uppercase 1-letter amino acids to nonnegative numbers.');
       }
       let excludedStandard = 0;
+      let hasPositive = false;
       for (const [aa, weight] of Object.entries(advanced.aa_bias)) {
         if (!STANDARD_AA.has(aa)) {
           throw invalid(
@@ -164,19 +228,30 @@ function validateBindCraft2(spec, notes) {
           throw invalid(`BindCraft2 protocol_config.advanced.aa_bias.${aa} must be a finite nonnegative number.`);
         }
         if (weight === 0) excludedStandard += 1;
+        if (weight > 0) hasPositive = true;
       }
       if (excludedStandard >= STANDARD_AA.size) {
         throw invalid(
           'BindCraft2 protocol_config.advanced.aa_bias cannot exclude all 20 standard amino acids.',
         );
       }
+      if (excludedStandard === STANDARD_AA.size - 1 && !hasPositive) {
+        throw invalid(
+          'When excluding 19 amino acids in aa_bias, explicitly set a positive propensity for the remaining amino acid.',
+        );
+      }
     }
-    const maxTraj = cfg.campaign?.max_trajectories;
-    const despTraj = advanced.desperation_trajectories;
-    if (Number.isSafeInteger(despTraj) && Number.isSafeInteger(maxTraj) && despTraj > maxTraj) {
-      notes.push(
-        `BindCraft2 advanced.desperation_trajectories (${despTraj}) exceeds campaign.max_trajectories (${maxTraj}); desperation rungs will never trigger within this trajectory cap.`,
-      );
+    if (advanced.desperation_trajectories !== undefined && advanced.desperation_trajectories !== null) {
+      const despTraj = advanced.desperation_trajectories;
+      if (!Number.isSafeInteger(despTraj) || despTraj < 0 || despTraj > 10000000) {
+        throw invalid('BindCraft2 protocol_config.advanced.desperation_trajectories must be an integer between 0 and 10000000.');
+      }
+      const maxTraj = cfg.campaign?.max_trajectories;
+      if (Number.isSafeInteger(maxTraj) && despTraj > maxTraj) {
+        notes.push(
+          `BindCraft2 advanced.desperation_trajectories (${despTraj}) exceeds campaign.max_trajectories (${maxTraj}); desperation rungs will never trigger within this trajectory cap.`,
+        );
+      }
     }
   }
 
@@ -213,12 +288,12 @@ function validateBindCraft2(spec, notes) {
 }
 
 function validateBoltzGen(spec, { hasInput }) {
-  const pt = spec.project_type ?? spec.protocol_config?.design_type;
-  if (pt !== undefined) {
-    const normalized = String(pt).trim();
+  const rawPt = spec.project_type ?? spec.protocol_config?.design_type;
+  if (rawPt !== undefined && rawPt !== null) {
+    const normalized = String(rawPt).trim().toLowerCase();
     if (!BOLTZGEN_PROJECT_TYPES.has(normalized)) {
       throw invalid(
-        `BoltzGen does not support project_type "${normalized}".`,
+        `BoltzGen does not support project_type "${rawPt}".`,
         `Supported BoltzGen project_type values: ${[...BOLTZGEN_PROJECT_TYPES].join(', ')}.`,
       );
     }
@@ -228,36 +303,46 @@ function validateBoltzGen(spec, { hasInput }) {
           'BoltzGen miniprotein-small-molecule does not accept --input; supply ligand_ccd or ligand_smiles in job.json.',
         );
       }
-      if (spec.chains !== undefined) {
+      if (spec.chains !== undefined && spec.chains !== null
+          && (typeof spec.chains !== 'string' || spec.chains.trim().length > 0)) {
         throw invalid('BoltzGen miniprotein-small-molecule must omit chains.');
       }
       const hasCcd = typeof spec.ligand_ccd === 'string' && spec.ligand_ccd.trim().length > 0;
       const hasSmiles = typeof spec.ligand_smiles === 'string' && spec.ligand_smiles.trim().length > 0;
+      if (spec.ligand_ccd !== undefined && spec.ligand_ccd !== null && typeof spec.ligand_ccd !== 'string') {
+        throw invalid('BoltzGen ligand_ccd must be a string.');
+      }
+      if (spec.ligand_smiles !== undefined && spec.ligand_smiles !== null && typeof spec.ligand_smiles !== 'string') {
+        throw invalid('BoltzGen ligand_smiles must be a string.');
+      }
       if (hasCcd === hasSmiles) {
         throw invalid(
           'BoltzGen miniprotein-small-molecule requires exactly one of ligand_ccd or ligand_smiles.',
         );
       }
-      if (spec.lengths !== undefined) {
+      if (hasCcd && !/^[A-Za-z0-9]{3}$/.test(spec.ligand_ccd.trim())) {
+        throw invalid('BoltzGen ligand_ccd must be a three-character CCD code.');
+      }
+      if (spec.lengths !== undefined && spec.lengths !== null) {
         validateLengthRange(spec.lengths, 'BoltzGen miniprotein-small-molecule lengths', { minFloor: 31 });
       }
     } else if (normalized === 'vhh' || normalized === 'helicon') {
-      if (spec.lengths !== undefined) {
+      if (spec.lengths !== undefined && spec.lengths !== null) {
         throw invalid(
           `BoltzGen ${normalized} uses bundled/fixed scaffolds and must omit lengths.`,
         );
       }
     } else if (normalized === 'peptide' || normalized === 'cyclic-peptide') {
-      if (spec.lengths !== undefined) {
+      if (spec.lengths !== undefined && spec.lengths !== null) {
         validateLengthRange(spec.lengths, `BoltzGen ${normalized} lengths`, { minFloor: 8, maxCeiling: 30 });
       }
     } else if (normalized === 'miniprotein') {
-      if (spec.lengths !== undefined) {
+      if (spec.lengths !== undefined && spec.lengths !== null) {
         validateLengthRange(spec.lengths, 'BoltzGen miniprotein lengths', { minFloor: 31 });
       }
     }
   }
-  if (spec.budget !== undefined) {
+  if (spec.budget !== undefined && spec.budget !== null) {
     if (!Number.isSafeInteger(spec.budget) || spec.budget < 1) {
       throw invalid('BoltzGen budget must be a positive integer (final selected design count, not a dollar limit).');
     }
@@ -271,7 +356,8 @@ function validateBoltzGen(spec, { hasInput }) {
 }
 
 function validatePxDesign(spec) {
-  if (spec.project_type !== undefined && String(spec.project_type).trim() !== 'miniprotein') {
+  if (spec.project_type !== undefined && spec.project_type !== null
+      && String(spec.project_type).trim().toLowerCase() !== 'miniprotein') {
     throw invalid(
       `Managed PXDesign supports project_type "miniprotein" only (got "${spec.project_type}").`,
       'Keep PXDesign for miniproteins only, or run `ariax discover --query "<goal>"` to choose another protocol.',
@@ -296,22 +382,36 @@ function validatePxDesign(spec) {
 
 function validateEsmfold2(spec, { hasInput, enforceRemoteInputRules }) {
   const cfg = isPlainObject(spec.protocol_config) ? spec.protocol_config : null;
-  const designType = cfg?.design_type ?? spec.project_type;
-  if (designType !== undefined && !ESMFOLD2_DESIGN_TYPES.has(String(designType).trim())) {
+  const rawDesignType = cfg?.design_type ?? spec.project_type;
+  const designType = rawDesignType !== undefined && rawDesignType !== null
+    ? String(rawDesignType).trim().toLowerCase()
+    : undefined;
+  if (designType !== undefined && !ESMFOLD2_DESIGN_TYPES.has(designType)) {
     throw invalid(
-      `ESMFold2-pipeline supports design_type "miniprotein", "vhh", or "scfv" (got "${designType}").`,
+      `ESMFold2-pipeline supports design_type "miniprotein", "vhh", or "scfv" (got "${rawDesignType}").`,
     );
   }
   const target = isPlainObject(cfg?.target) ? cfg.target : null;
   if (target) {
-    if (target.source === 'upload' && Object.hasOwn(target, 'object_key')) {
-      throw invalid(
-        'ESMFold2-pipeline target.source "upload" must omit target.object_key; supply the structure with --input.',
-      );
-    }
-    if (target.source === 'rcsb') {
-      if (target.pdb_id !== undefined && !/^[A-Za-z0-9]{4}$/.test(String(target.pdb_id).trim())) {
-        throw invalid(`ESMFold2-pipeline target.pdb_id must be a 4-character PDB ID (got "${target.pdb_id}").`);
+    const source = String(target.source || 'upload').trim().toLowerCase();
+    const hasObjectKey = target.object_key !== undefined && target.object_key !== null && String(target.object_key) !== '';
+    const hasPdbId = target.pdb_id !== undefined && target.pdb_id !== null && String(target.pdb_id) !== '';
+    if (source === 'upload') {
+      if (hasPdbId) {
+        throw invalid('ESMFold2-pipeline target.pdb_id is only valid for RCSB targets.');
+      }
+      if (hasObjectKey && !ESMFOLD2_CANONICAL_UPLOAD_KEYS.has(String(target.object_key))) {
+        throw invalid(
+          `ESMFold2-pipeline target.object_key must be "pdbs/input.pdb" or "pdbs/input.cif" (got "${target.object_key}").`,
+          'Omit target.object_key when supplying --input, or use the canonical saved key "pdbs/input.pdb" / "pdbs/input.cif".',
+        );
+      }
+    } else if (source === 'rcsb') {
+      if (hasObjectKey) {
+        throw invalid('ESMFold2-pipeline target.object_key is only valid for uploaded targets.');
+      }
+      if (hasPdbId && !/^[1-9][A-Za-z0-9]{3}$/.test(String(target.pdb_id).trim())) {
+        throw invalid(`ESMFold2-pipeline target.pdb_id must be a 4-character RCSB PDB ID beginning with 1-9 (got "${target.pdb_id}").`);
       }
       if (enforceRemoteInputRules && hasInput) {
         throw invalid(
@@ -322,8 +422,9 @@ function validateEsmfold2(spec, { hasInput, enforceRemoteInputRules }) {
     }
   }
   const advanced = isPlainObject(cfg?.advanced) ? cfg.advanced : null;
-  if (advanced && String(designType || '').trim() === 'miniprotein') {
-    if (advanced.binder_target_contact_mode === 'mosaic_cdr') {
+  if (advanced && designType === 'miniprotein') {
+    if (advanced.binder_target_contact_mode !== undefined && advanced.binder_target_contact_mode !== null
+        && String(advanced.binder_target_contact_mode).trim().toLowerCase() === 'mosaic_cdr') {
       throw invalid(
         'ESMFold2-pipeline binder_target_contact_mode "mosaic_cdr" is antibody-only (vhh/scfv) and cannot be used with miniprotein.',
       );

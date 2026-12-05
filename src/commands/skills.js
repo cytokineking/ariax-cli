@@ -30,8 +30,9 @@ const CANONICAL_PROTOCOLS = Object.freeze([
 const PLATFORMS = Object.freeze({ forge: 'ariax-forge', 'ariax-forge': 'ariax-forge' });
 const FORGE_ROOT = join(ROOT, 'skills', 'ariax-forge');
 /** Explicit Forge tool & guide aliases pointing to canonical guide relative paths under FORGE_ROOT. */
-const FORGE_ALIASES = Object.freeze({
+export const FORGE_ALIASES = Object.freeze({
   proteinmpnn: 'tools/mpnn.md',
+  'proteinmpnn-cu13': 'tools/mpnn.md',
   solublempnn: 'tools/mpnn.md',
   ligandmpnn: 'tools/mpnn.md',
   abmpnn: 'tools/mpnn.md',
@@ -73,6 +74,7 @@ const EXAMPLE_ALIASES = Object.freeze({
   'mol-1': 'mol1',
   'campaign-recipes': 'campaigns',
   proteinmpnn: 'mpnn',
+  'proteinmpnn-cu13': 'mpnn',
   solublempnn: 'mpnn',
   ligandmpnn: 'mpnn',
   abmpnn: 'mpnn',

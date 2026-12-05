@@ -12,26 +12,54 @@ const CORE = Object.freeze({
   'esmfold2-pipeline': ['H100', 'A100_80GB', 'RTX6000PRO'],
 });
 
+// Matches backend app.services.gpu_identity.SUPPORTED_GPU_PREFERENCES.
+const SUPPORTED_GPU_PREFERENCES = new Set([
+  'A100_40GB',
+  'A100_80GB',
+  'A6000',
+  'B200',
+  'B300',
+  'H100',
+  'H200',
+  'L40S',
+  'RTX6000ADA',
+  'RTX6000PRO',
+  'RTX5090',
+  'RTX5000PRO',
+]);
+
+// Matches backend app.services.gpu_preferences.PXDESIGN_BLACKLISTED_GPUTYPES.
 const DISALLOWED = Object.freeze({
   pxdesign: new Set(['RTX6000PRO', 'RTX5000PRO', 'RTX5090', 'B200', 'B300']),
-  'esmfold2-pipeline': new Set(['T4', 'L4', 'A10G', 'RTX4090', 'RTX5090', 'A100_40GB', 'L40S', 'A6000', 'RTX6000ADA', 'RTX5000PRO']),
 });
 
-// Match the server's documented preference aliases for the core classes.
+// Matches backend app.services.gpu_preferences.ESMFOLD2_PIPELINE_ALLOWED_GPUS
+// (runtime-eligible classes; other supported GPUs are accepted as preferences
+// when a compatible core GPU is present and filtered at broker runtime).
+const RUNTIME_ELIGIBLE = Object.freeze({
+  'esmfold2-pipeline': new Set(['H100', 'A100_80GB', 'H200', 'RTX6000PRO', 'B200', 'B300']),
+});
+
+// Match backend app.services.gpu_identity.normalize_gpu_preference exactly.
 export function canonicalGpu(value) {
   if (typeof value !== 'string') return null;
   const name = value.trim().toUpperCase().replaceAll('-', '_');
   const aliases = {
     L40: 'L40S',
-    A100: 'A100_80GB', A10080GB: 'A100_80GB', A100_80G: 'A100_80GB',
-    A10040GB: 'A100_40GB', A100_40G: 'A100_40GB',
-    RTX_4090: 'RTX4090',
-    RTX_5090: 'RTX5090',
-    RTX_A6000: 'A6000',
-    RTX_6000_ADA: 'RTX6000ADA',
-    RTX_6000_PRO: 'RTX6000PRO',
-    RTXPRO6000: 'RTX6000PRO', RTX_PRO6000: 'RTX6000PRO',
+    A100: 'A100_80GB',
+    A10040GB: 'A100_40GB',
+    A100_40G: 'A100_40GB',
+    A100_40GB: 'A100_40GB',
+    A10080GB: 'A100_80GB',
+    A100_80G: 'A100_80GB',
+    A100_80GB: 'A100_80GB',
+    RTXPRO6000: 'RTX6000PRO',
+    RTX_PRO6000: 'RTX6000PRO',
     'RTX PRO 6000': 'RTX6000PRO',
+    RTXPRO5000: 'RTX5000PRO',
+    RTX_PRO5000: 'RTX5000PRO',
+    'RTX PRO 5000': 'RTX5000PRO',
+    'RTX 5090': 'RTX5090',
   };
   return aliases[name] ?? name;
 }
@@ -82,8 +110,25 @@ export async function checkGpuPolicy(ctx, spec, { source = 'job', saved = false,
       );
     }
   }
+  const unknown = [...selected].filter((gpu) => !SUPPORTED_GPU_PREFERENCES.has(gpu));
+  if (unknown.length) {
+    throw policyError(
+      protocol,
+      allowed,
+      core,
+      action,
+      `${source}: allowed_gpus includes unsupported GPU class(es) (${unknown.join(', ')})`,
+    );
+  }
   if (!core.some((gpu) => selected.has(gpu))) {
     throw policyError(protocol, allowed, core, action, `${source}: allowed_gpus has no compatible core GPU`);
+  }
+  const runtimeEligible = RUNTIME_ELIGIBLE[protocol];
+  if (advise && runtimeEligible) {
+    const filtered = [...selected].filter((gpu) => !runtimeEligible.has(gpu));
+    if (filtered.length) {
+      printProgress(`GPU policy advisory: ${source} includes ${filtered.join(', ')}, which ${protocol} filters at broker runtime (80 GB+ VRAM required).`);
+    }
   }
   if (advise && selected.size === 1) {
     printProgress(`GPU availability advisory: ${source} allows only ${[...selected][0]}. Consider all compatible GPU classes within the authorized memory and hourly budget limits to improve availability; priority_mode ranks choices, while Turbo and GPU count are separate settings. No GPU capacity is guaranteed.`);

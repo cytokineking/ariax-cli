@@ -97,7 +97,7 @@ export async function run(ctx) {
       if (compact && presented.meta?.explanation) printProgress(presented.meta.explanation);
       if (compact) for (const note of presented.meta?.notes || []) printData(`Note: ${note}`);
       if (ctx.flags.eligible) printProgress(`Explicit eligibility filter excluded ${excludedFalse} false and ${excludedUnknown} unknown rows. ${[...exclusionReasons].join(' ')}`);
-      if (!compact) for (const warning of meta.warnings || []) printProgress(String(warning));
+      for (const warning of (presented.meta?.warnings ?? meta.warnings ?? [])) printProgress(String(warning));
       if (capped) printProgress(`Stopped after ${maxPages} pages; pass --cursor ${cursor} to continue.`);
       else if (meta.next_cursor) printProgress('More rows are available; use --all or --cursor with the JSON next_cursor.');
     }

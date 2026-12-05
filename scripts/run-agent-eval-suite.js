@@ -2362,7 +2362,7 @@ async function runPhase8SpecValidationChecks(envCtx) {
     assert.equal(rBgSmInput.code, EXIT.VALIDATION);
     assert.match(JSON.parse(rBgSmInput.stdout).error.message, /--input/);
 
-    // 6. ESMFold2 antibody-only mosaic_cdr rejected on miniprotein + <80GB GPU rejected
+    // 6. ESMFold2 antibody-only mosaic_cdr rejected on miniprotein + GPU policy & backend parity
     const fEsmMosaic = await writeSpec('esm-mosaic', {
       protocol: 'esmfold2-pipeline',
       protocol_config: {
@@ -2376,22 +2376,86 @@ async function runPhase8SpecValidationChecks(envCtx) {
     assert.equal(rEsmMosaic.code, EXIT.VALIDATION);
     assert.match(JSON.parse(rEsmMosaic.stdout).error.message, /mosaic_cdr/);
 
-    const fEsmGpu = await writeSpec('esm-gpu', {
+    // Backend accepts ["H100", "L40S"] as preferences (filtered at broker runtime) and rejects unknown/no-core GPUs.
+    const fEsmGpuMixed = await writeSpec('esm-gpu-mixed', {
+      protocol: 'esmfold2-pipeline',
+      protocol_config: {
+        schema_version: 1, design_type: 'miniprotein',
+        target: { source: 'upload', object_key: 'pdbs/input.cif', chains: ['A'], hotspots: ['A:10'] },
+        binder: { length: 80 }, campaign: { num_designs: 1 },
+      },
+      allowed_gpus: ['H100', 'L40S'],
+    });
+    const rEsmGpuMixed = await runCli(['validate', '-f', fEsmGpuMixed, '--input', cifFixture, '--json', ...authBase], { env: authEnv });
+    assert.equal(rEsmGpuMixed.code, 0, 'ESMFold2 with ["H100", "L40S"] and canonical object_key must pass local validation');
+
+    const fEsmGpuNoCore = await writeSpec('esm-gpu-nocore', {
       protocol: 'esmfold2-pipeline',
       protocol_config: {
         schema_version: 1, design_type: 'miniprotein',
         target: { source: 'upload', chains: ['A'], hotspots: ['A:10'] },
         binder: { length: 80 }, campaign: { num_designs: 1 },
       },
-      allowed_gpus: ['H100', 'L40S'],
+      allowed_gpus: ['L40S'],
     });
-    const rEsmGpu = await runCli(['validate', '-f', fEsmGpu, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
-    assert.equal(rEsmGpu.code, EXIT.VALIDATION);
-    assert.match(JSON.parse(rEsmGpu.stdout).error.message, /L40S/);
+    const rEsmGpuNoCore = await runCli(['validate', '-f', fEsmGpuNoCore, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rEsmGpuNoCore.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rEsmGpuNoCore.stdout).error.message, /core GPU/i);
+
+    const fEsmGpuUnknown = await writeSpec('esm-gpu-unknown', {
+      protocol: 'esmfold2-pipeline',
+      protocol_config: {
+        schema_version: 1, design_type: 'miniprotein',
+        target: { source: 'upload', chains: ['A'], hotspots: ['A:10'] },
+        binder: { length: 80 }, campaign: { num_designs: 1 },
+      },
+      allowed_gpus: ['H100', 'NOT_A_GPU'],
+    });
+    const rEsmGpuUnknown = await runCli(['validate', '-f', fEsmGpuUnknown, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rEsmGpuUnknown.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rEsmGpuUnknown.stdout).error.message, /NOT_A_GPU/);
+
+    const fPxGpu5000 = await writeSpec('px-gpu-5000', {
+      protocol: 'pxdesign', project_type: 'miniprotein', chains: 'A', binder_length: '60-80', num_designs: 1,
+      allowed_gpus: ['H100', 'RTX PRO 5000'],
+    });
+    const rPxGpu5000 = await runCli(['validate', '-f', fPxGpu5000, '--input', cifFixture, '--json', ...authBase], { env: authEnv, allowNonZero: true });
+    assert.equal(rPxGpu5000.code, EXIT.VALIDATION);
+    assert.match(JSON.parse(rPxGpu5000.stdout).error.message, /RTX5000PRO/);
+
+    // Backend parity: case/whitespace/nullable fields accepted by backend normalize_and_hash must not be falsely rejected.
+    const fBc1ValidParity = await writeSpec('bc1-valid-parity', {
+      protocol: 'Bindcraft v1.5', project_type: 'miniprotein', chains: 'A', lengths: [60, 80], num_designs: 1,
+      filters: 'default_filters', advanced: 'default_4stage_multimer',
+      scoring_backend: 'TMOL', attempts_per_length: null, rank_by: ' ipSAE ',
+      allowed_gpus: ['H100'],
+    });
+    assert.equal((await runCli(['validate', '-f', fBc1ValidParity, '--input', pdbFixture, '--json', ...authBase], { env: authEnv })).code, 0);
+
+    const fBc2NullAdv = await writeSpec('bc2-null-adv', {
+      ...bc2Base,
+      protocol_config: {
+        ...bc2Base.protocol_config,
+        advanced: { confidence_floor: null, mutate_gate_draws: null, aa_bias: null },
+      },
+    });
+    assert.equal((await runCli(['validate', '-f', fBc2NullAdv, '--input', pdbFixture, '--json', ...authBase], { env: authEnv })).code, 0);
+
+    const fBgNullFields = await writeSpec('bg-null-fields', {
+      protocol: 'boltzgen', project_type: 'miniprotein-small-molecule', chains: null, num_designs: 5, budget: 2,
+      ligand_ccd: 'ATP', lengths: [60, 80], allowed_gpus: ['H100'],
+    });
+    assert.equal((await runCli(['validate', '-f', fBgNullFields, '--json', ...authBase], { env: authEnv })).code, 0);
+
+    const fBgVhhNullLengths = await writeSpec('bg-vhh-null-lengths', {
+      protocol: 'boltzgen', project_type: 'vhh', chains: 'A', lengths: null, num_designs: 5, budget: 2,
+      allowed_gpus: ['H100'],
+    });
+    assert.equal((await runCli(['validate', '-f', fBgVhhNullLengths, '--input', cifFixture, '--json', ...authBase], { env: authEnv })).code, 0);
 
     // 7. Recurring ablation failure modes enforced directly in runtime presentation & CLI help
     const { compactCampaign, compactCandidateResult } = await import('../src/campaign-presentation.js');
-    const tmolPresented = compactCandidateResult(
+    const legacyTmolPresented = compactCandidateResult(
       [{
         id: 'cand-1',
         engine: 'bindcraft-v1.5',
@@ -2402,11 +2466,47 @@ async function runPhase8SpecValidationChecks(envCtx) {
           { name: 'InterfaceUnsatHbondsPercentage', value: 0 },
         ],
       }],
-      { engine: 'bindcraft-v1.5', view: 'final', state: 'available', total: 1 },
+      {
+        engine: 'bindcraft-v1.5', scoring_backend: 'tmol', view: 'final', state: 'available', total: 1,
+        warnings: ['Legacy pre-upgrade tmol placeholder buried unsatisfied H-bond columns were omitted on affected rows.'],
+      },
     );
     assert.ok(
-      (tmolPresented.meta.notes || []).some((n) => /PackStat \(0\.65\).*n_InterfaceUnsatHbonds \(1\).*fixed placeholders/i.test(n)),
-      `expected tmol placeholder note in meta.notes, got ${JSON.stringify(tmolPresented.meta.notes)}`,
+      (legacyTmolPresented.meta.notes || []).some((n) => /legacy pre-upgrade tmol.*PackStat=0\.65/i.test(n)),
+      `expected legacy tmol placeholder note in meta.notes, got ${JSON.stringify(legacyTmolPresented.meta.notes)}`,
+    );
+    assert.deepEqual(
+      legacyTmolPresented.meta.warnings,
+      ['Legacy pre-upgrade tmol placeholder buried unsatisfied H-bond columns were omitted on affected rows.'],
+      'compactCandidateResult must preserve server meta.warnings',
+    );
+    const currentTmolPresented = compactCandidateResult(
+      [{
+        id: 'cand-1b',
+        engine: 'bindcraft-v1.5',
+        metrics: [
+          { name: 'Average_dG', value: -28.4 },
+          { name: 'Average_n_InterfaceUnsatHbonds', value: 2 },
+          { name: 'Average_InterfaceUnsatHbondsPercentage', value: 11.11 },
+        ],
+      }],
+      { engine: 'bindcraft-v1.5', scoring_backend: 'tmol', view: 'final', state: 'available', total: 1 },
+    );
+    assert.ok(
+      (currentTmolPresented.meta.notes || []).some((n) => /current tmol runs compute real H-bond metrics/i.test(n)),
+      `expected truthful current-tmol scale note, got ${JSON.stringify(currentTmolPresented.meta.notes)}`,
+    );
+    assert.ok(
+      !(currentTmolPresented.meta.notes || []).some((n) => /n_InterfaceUnsatHbonds \(1\).*fixed placeholders/i.test(n)),
+      'current tmol rows must not be labeled with legacy fixed H-bond placeholders',
+    );
+    const legacyOpenmmPresented = compactCandidateResult(
+      [{ id: 'cand-1c', engine: 'bindcraft-v1.5', metrics: [{ name: 'Average_i_pTM', value: 0.85 }] }],
+      { engine: 'bindcraft-v1.5', use_pyrosetta: false, view: 'final', state: 'available', total: 1 },
+    );
+    assert.ok(
+      (legacyOpenmmPresented.meta.notes || []).some((n) => /openmm backend/i.test(n)),
+      `expected legacy use_pyrosetta=false without scoring_backend to map to openmm, got ${JSON.stringify(legacyOpenmmPresented.meta.notes)}`,
     );
     const pyroPresented = compactCandidateResult(
       [{

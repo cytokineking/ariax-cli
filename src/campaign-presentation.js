@@ -682,19 +682,24 @@ export function bindcraftPlaceholderNote(data, meta = {}) {
   if (!isBc15) return null;
   const rawBackend = String(meta?.scoring_backend ?? data?.find?.((r) => r?.scoring_backend)?.scoring_backend ?? '').trim().toLowerCase();
   const usePyrosetta = meta?.use_pyrosetta ?? data?.find?.((r) => typeof r?.use_pyrosetta === 'boolean')?.use_pyrosetta;
-  if (rawBackend === 'pyrosetta' || usePyrosetta === true) return null;
-  if (rawBackend === 'openmm') {
-    return 'BindCraft v1.5 openmm backend: all eight Rosetta-derived energy, H-bond, and PackStat columns are fixed placeholders (do not rank or filter on them).';
+  if (rawBackend === 'pyrosetta' || (!rawBackend && usePyrosetta === true)) return null;
+  // Matches backend project-candidates.ts: legacy use_pyrosetta=false without
+  // explicit scoring_backend resolves to openmm, not tmol.
+  const effectiveBackend = rawBackend || (usePyrosetta === false ? 'openmm' : '');
+  if (effectiveBackend === 'openmm') {
+    return 'BindCraft v1.5 openmm backend: Rosetta-derived energy, H-bond, and PackStat columns are fixed placeholders (omitted by server candidate projection; do not rank or filter on them).';
   }
-  const hasTmolPlaceholders = Array.isArray(data) && data.some((row) => {
+  const hasLegacyTmolPlaceholders = Array.isArray(data) && data.some((row) => {
     const metrics = Array.isArray(row?.metrics) ? row.metrics : [];
     const byName = new Map(metrics.map((m) => [String(m?.name ?? ''), m?.value]));
-    return byName.get('PackStat') === 0.65
-      && byName.get('n_InterfaceUnsatHbonds') === 1
-      && (byName.get('InterfaceUnsatHbondsPercentage') === 0 || byName.get('InterfaceUnsatHbondsPercentage') === '0.0%');
+    const packStat = byName.get('Average_PackStat') ?? byName.get('PackStat');
+    return typeof packStat === 'number' && Math.abs(packStat - 0.65) < 1e-6;
   });
-  if (rawBackend === 'tmol' || usePyrosetta === false || hasTmolPlaceholders) {
-    return 'BindCraft v1.5 tmol backend: dG, Binder_Energy_Score, dG/dSASA, n_InterfaceHbonds, and InterfaceHbondsPercentage are computed; PackStat (0.65), n_InterfaceUnsatHbonds (1), and InterfaceUnsatHbondsPercentage (0.0%) are fixed placeholders (never rank on them, and never compare tmol dG numerically against PyRosetta REU).';
+  if (hasLegacyTmolPlaceholders) {
+    return 'BindCraft v1.5 legacy pre-upgrade tmol rows detected (PackStat=0.65): n_InterfaceUnsatHbonds (1) and InterfaceUnsatHbondsPercentage (0.0%) on those rows are fixed placeholders (do not rank on them); current tmol runs compute real H-bond metrics, and tmol energies are not directly interchangeable with PyRosetta REU.';
+  }
+  if (effectiveBackend === 'tmol') {
+    return 'BindCraft v1.5 tmol backend: energy scores (dG, Binder_Energy_Score, dG/dSASA) use tmol units and are not directly interchangeable with PyRosetta REU; current tmol runs compute real H-bond metrics (legacy PackStat=0.65 placeholder unsat H-bonds are omitted by the server).';
   }
   return null;
 }
@@ -709,6 +714,9 @@ export function compactCandidateResult(data, meta = {}, filter = null) {
       candidate.ranking.reasons = candidate.ranking.reasons.filter((reason) => !commonReasons.includes(reason));
     }
   }
+  const serverWarnings = Array.isArray(meta.warnings)
+    ? meta.warnings.filter((warning) => typeof warning === 'string' && warning.trim()).map((warning) => warning.trim())
+    : [];
   const placeholderNote = bindcraftPlaceholderNote(data, meta);
   const notes = [...commonReasons];
   if (placeholderNote && !notes.includes(placeholderNote)) notes.push(placeholderNote);
@@ -749,6 +757,7 @@ export function compactCandidateResult(data, meta = {}, filter = null) {
       has_more: typeof meta.next_cursor === 'string' && meta.next_cursor.length > 0,
       ...(meta.truncated_by_page_limit ? { truncated_by_page_limit: true, max_pages: meta.max_pages } : {}),
       ...(hoistedSources.length ? { sources: hoistedSources } : {}),
+      ...(serverWarnings.length ? { warnings: serverWarnings } : {}),
       ...(notes.length ? { notes } : {}),
       ...(filter ? { eligibility_filter: filter } : {}),
     },
