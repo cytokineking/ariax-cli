@@ -13,7 +13,7 @@ Start from `ariax schema bindcraft-v1.5 --example` (local validation enforces `s
 
 - **Target sizing:** targets ≤150 aa fit any core GPU; 300–700 aa strongly prefer 80+ GB GPUs (`H100`/`RTX6000PRO`/`H200`/`B200`); trim targets >700 aa to the fold-preserving domain.
 - **Scoring backends:**
-  - `tmol` (`use_pyrosetta: false`, default): PyRosetta-free FreeBindCraft OpenMM relaxation + GPU `tmol` scoring (real `Binder_Energy_Score`, `dG`, `dG/dSASA`, H-bonds; `PackStat` and unsat H-bonds are placeholders; not numerically comparable to PyRosetta).
+  - `tmol` (`use_pyrosetta: false`, default): PyRosetta-free FreeBindCraft GPU `tmol` FastRelax + GPU `tmol` scoring (real `Binder_Energy_Score`, `dG`, `dG/dSASA`, H-bonds, and buried unsatisfied H-bonds; only `PackStat` is blank/`None`; not numerically comparable to PyRosetta).
   - `openmm` (`use_pyrosetta: false`): legacy path where all eight energy/H-bond/PackStat columns are fixed placeholders.
   - `pyrosetta` (`use_pyrosetta: true`): licensed PyRosetta FastRelax — use only after user confirms Rosetta/PyRosetta license eligibility.
 - **Presets:** Miniprotein filters (`default_filters`, `relaxed_filters`, `no_filters`) and 16 advanced variants (`default_4stage_multimer` or `betasheet_4stage_multimer` + optional `_mpnn`/`_flexible`/`_hardtarget`). Peptide filters (`peptide_filters`, `peptide_relaxed_filters`, `no_filters`) and advanced (`peptide_3stage_multimer[_mpnn][_flexible]`). Set `design_override: true` only for deliberate cross-family presets; do not silently weaken filters.

@@ -1,8 +1,8 @@
 # FreeBindCraft filters, backends and results
 
-Use this reference to interpret FreeBindCraft acceptance, `.campaign_state.json`, ranking, and 3-engine metric provenance for pinned upstream `cytokineking/FreeBindCraft` commit `c6b9adbb02df7090c031886f3b35224d0c649e37` (`Elastic-2.0`). Read it alongside the [native guide](../tools/freebindcraft.md) and [shared interpretation guide](../../../core/interpretation.md).
+Use this reference to interpret FreeBindCraft acceptance, `.campaign_state.json`, ranking, and 3-engine metric provenance for pinned upstream `cytokineking/FreeBindCraft` v2.2.0 commit `6764dffcd9bcd7116eb5a9f2747da7a6cd9fa00c` (`LicenseRef-AriaxBio-SAL-1.0`). Read it alongside the [native guide](../tools/freebindcraft.md) and [shared interpretation guide](../../../core/interpretation.md).
 
-Under `--backend tmol` (recommended Ariax Forge default), GPU `tmol` runs `beta2016` FastRelax relaxation and energy/H-bond scoring; under legacy `--backend openmm` / `--no-pyrosetta`, OpenMM runs CUDA relaxation. Across both PyRosetta-free routes, relaxation/scoring failures stop the command rather than presenting unrelaxed structures as success. Under `--backend pyrosetta`, licensed PyRosetta (`2026.29`) runs FastRelax and native InterfaceAnalyzer.
+Under `--backend tmol` (recommended Ariax Forge default), GPU `tmol` runs `beta2016` FastRelax relaxation and energy/H-bond/buried-unsat-H-bond scoring (optionally pairing `--trajectory-relax-backend omm-cuda` for GPU AMBER pre-MPNN trajectory relaxation while preserving `tmol` `beta2016` MPNN scoring); under legacy `--backend openmm` / `--no-pyrosetta`, OpenMM runs CUDA relaxation. Across both PyRosetta-free routes, relaxation/scoring failures stop the command rather than presenting unrelaxed structures as success. Under `--backend pyrosetta`, licensed PyRosetta (`2026.29`) runs FastRelax and native InterfaceAnalyzer.
 
 ## Counts, campaign state and ranking
 
@@ -34,13 +34,13 @@ The table lists native CSV suffixes (with `Average_` or `<N>_` prefixes). Placeh
 | `dG/dSASA` | Computed (`(dG / dSASA) * 100`) | Placeholder `0` | Computed (`(dG / dSASA) * 100`) |
 | `n_InterfaceHbonds` | Computed (`tmol` interface H-bond count) | Placeholder `5` | Computed (Rosetta interface H-bond count) |
 | `InterfaceHbondsPercentage` | Computed (`tmol` interface H-bond %) | Placeholder `60` | Computed (Rosetta interface H-bond %) |
-| `PackStat` | **Placeholder `0.65`** | **Placeholder `0.65`** | Computed (Rosetta PackStat; unseeded, can vary on rescoring) |
-| `n_InterfaceUnsatHbonds` | **Placeholder `1`** | **Placeholder `1`** | Computed (Rosetta buried unsatisfied H-bonds) |
-| `InterfaceUnsatHbondsPercentage` | **Placeholder `0.0`** (0.0%) | **Placeholder `0`** (0.0%) | Computed (Rosetta unsatisfied H-bond %) |
+| `PackStat` | **Blank / `None` (uncomputed)** | **Placeholder `0.65`** | Computed (Rosetta PackStat; unseeded, can vary on rescoring) |
+| `n_InterfaceUnsatHbonds` | Computed (`tmol` buried unsatisfied H-bonds) | **Placeholder `1`** | Computed (Rosetta buried unsatisfied H-bonds) |
+| `InterfaceUnsatHbondsPercentage` | Computed (`tmol` unsatisfied H-bond %) | **Placeholder `0`** (0.0%) | Computed (Rosetta unsatisfied H-bond %) |
 
 Key provenance rules:
 
-- Under **`tmol`**, energy and interface H-bond metrics are real GPU `tmol` calculations, leaving only `PackStat` (`0.65`), `n_InterfaceUnsatHbonds` (`1`), and `InterfaceUnsatHbondsPercentage` (`0.0%`) as fixed placeholders. `tmol` energies are model-dependent scores, not numerically interchangeable with PyRosetta REU or experimental binding free energy.
+- Under **`tmol`**, energy, interface H-bond, and buried unsatisfied H-bond metrics are real GPU `tmol` calculations, leaving only `PackStat` uncomputed (blank/`None`). `tmol` energies are model-dependent scores, not numerically interchangeable with PyRosetta REU or experimental binding free energy.
 - Under **`openmm`**, all eight columns above are fixed placeholders; OpenMM CUDA relaxation does not convert them into measured scores.
 - Under **`pyrosetta`**, all eight columns are computed natively; Rosetta energy units are not experimental binding free energy.
 - Check exact emitted spelling against the CSV header. `ShapeComplementarity` is calculated by the bundled executable when it succeeds; the scorer falls back to `0.70` when unavailable or on error (retain log evidence). Missing DSSP can trigger secondary-structure substitutes. SASA, hydrophobicity, and interface residue counts use separate geometric methods.
@@ -50,4 +50,4 @@ For the unchanged PD-L1 examples, the packaged checker checks saved native-array
 
 Preserve effective filters, scoring backend, `.campaign_state.json`, native logs, raw CSVs, sequence, and structure stage with a shortlist. Review interface geometry and target context before choosing experimental candidates. Follow the [project file and recovery workflow](../outputs.md); recover missing saved artifacts without automatically replaying design.
 
-Sources: [alternative/tmol scorers](https://github.com/cytokineking/FreeBindCraft/blob/c6b9adbb02df7090c031886f3b35224d0c649e37/functions/pr_alternative_utils.py), [filter/ranking code](https://github.com/cytokineking/FreeBindCraft/blob/c6b9adbb02df7090c031886f3b35224d0c649e37/functions/generic_utils.py).
+Sources: [alternative/tmol scorers](https://github.com/cytokineking/FreeBindCraft/blob/6764dffcd9bcd7116eb5a9f2747da7a6cd9fa00c/functions/pr_alternative_utils.py), [filter/ranking code](https://github.com/cytokineking/FreeBindCraft/blob/6764dffcd9bcd7116eb5a9f2747da7a6cd9fa00c/functions/generic_utils.py).

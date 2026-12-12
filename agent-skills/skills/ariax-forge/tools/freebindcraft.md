@@ -1,6 +1,6 @@
 # Forge FreeBindCraft binder design
 
-FreeBindCraft designs de novo protein binders with AlphaFold2-guided hallucination, ProteinMPNN sequence redesign, held-out refolding, structural relaxation, and interface scoring. This guide targets upstream `cytokineking/FreeBindCraft` commit `c6b9adbb02df7090c031886f3b35224d0c649e37` (`Elastic-2.0`, Python 3.12, CUDA 12.9, JAX 0.11.2, OpenMM 8.6.1, GPU `tmol`, and optional licensed PyRosetta `2026.29`). Use the miniprotein or linear-peptide profile for the intended binder format. The [managed BindCraft protocol](../../ariax-bindcraft/SKILL.md) has a separate project lifecycle, schema and results.
+FreeBindCraft designs de novo protein binders with AlphaFold2-guided hallucination (accelerated by NVIDIA cuEquivariance 0.14.0 fast kernels and `val_scan`), ProteinMPNN sequence redesign, held-out refolding, structural relaxation, and interface scoring. This guide targets upstream `cytokineking/FreeBindCraft` v2.2.0 commit `6764dffcd9bcd7116eb5a9f2747da7a6cd9fa00c` (`LicenseRef-AriaxBio-SAL-1.0`, Python 3.12, CUDA 12.9, JAX 0.11.2, cuEquivariance 0.14.0, OpenMM 8.6.1, precompiled multi-arch `omm-relax`, GPU `tmol`, and optional licensed PyRosetta `2026.29`). Use the miniprotein or linear-peptide profile for the intended binder format. The [managed BindCraft protocol](../../ariax-bindcraft/SKILL.md) has a separate project lifecycle, schema and results.
 
 For target setup, caching and multi-GPU flags, read [target preparation and budgets](../references/freebindcraft-inputs.md) (`freebindcraft-inputs`). For 3-engine metric provenance, placeholders, `.campaign_state.json`, and ranking, read [filters, backends and results](../references/freebindcraft-results.md) (`freebindcraft-results`). Read references with `ariax skills forge --reference ID --read --json`. The [shared interpretation guide](../../../core/interpretation.md) covers structure stages and fair comparisons.
 
@@ -8,15 +8,15 @@ For target setup, caching and multi-GPU flags, read [target preparation and budg
 
 For a session with FreeBindCraft in its deployed catalog:
 
-Native upstream CLI semantics are preserved (`--no-pyrosetta` maps to `--backend openmm`, and `--trajectory-cache` is opt-in unless set in `--advanced` JSON or on the CLI). For Ariax Forge runs, pass `--backend tmol --trajectory-cache` as the primary recommended default:
+Native upstream CLI semantics are preserved (`--no-pyrosetta` maps to `--backend openmm`; in v2.2.0 `--trajectory-cache` is on by default unless disabled via `--no-trajectory-cache` or `--advanced` JSON). For Ariax Forge runs, pass `--backend tmol --trajectory-cache` as the primary recommended default (and optionally `--trajectory-relax-backend omm-cuda` for GPU AMBER pre-MPNN trajectory relaxation while preserving `tmol` `beta2016` MPNN scoring):
 
 | Backend | Native CLI flag | Requirements and metric provenance |
 | --- | --- | --- |
-| `tmol` (recommended Forge default) | `--backend tmol` (pair with `--trajectory-cache`) | PyRosetta-free GPU `tmol` (`beta2016`) FastRelax relaxation plus GPU `tmol` energy/H-bond scoring. Computes real `Binder_Energy_Score`, separated `dG`, `dG/dSASA`, `n_InterfaceHbonds` and `InterfaceHbondsPercentage`; only `PackStat` (`0.65`), `n_InterfaceUnsatHbonds` (`1`) and `InterfaceUnsatHbondsPercentage` (`0.0%`) remain fixed placeholders. Energies are not numerically interchangeable with PyRosetta REU. |
+| `tmol` (recommended Forge default) | `--backend tmol` (pair with `--trajectory-cache`; optional `--trajectory-relax-backend omm-cuda`) | PyRosetta-free GPU `tmol` (`beta2016`) FastRelax relaxation plus GPU `tmol` energy and H-bond scoring. Computes real `Binder_Energy_Score`, separated `dG`, `dG/dSASA`, `n_InterfaceHbonds`, `InterfaceHbondsPercentage`, and buried `n_InterfaceUnsatHbonds` / `InterfaceUnsatHbondsPercentage`; only `PackStat` remains uncomputed (blank/`None`). Energies are not numerically interchangeable with PyRosetta REU. |
 | `openmm` (legacy PyRosetta-free) | `--backend openmm` (or legacy `--no-pyrosetta`) | Performs OpenMM CUDA relaxation and alternative scoring; all eight Rosetta-specific energy, H-bond and PackStat columns carry fixed placeholders. |
 | `pyrosetta` (licensed optional) | `--backend pyrosetta` (upstream default if omitted) | Requires separately authorized PyRosetta `2026.29` mounted at `/models/pyrosetta/python/pyrosetta` and user confirmation of Rosetta license terms. Runs native FastRelax and full InterfaceAnalyzer scoring; absence or init failure stops the command. |
 
-Require the deployed catalog to supply the selected backend and its assets. Retain the FreeBindCraft `Elastic-2.0` LICENSE, `tmol` notices, ColabDesign Beer-ware notice, and installed dependency notices. PyRosetta native-use authorization does not grant redistribution rights.
+Require the deployed catalog to supply the selected backend and its assets. Retain the FreeBindCraft `LicenseRef-AriaxBio-SAL-1.0` LICENSE, `tmol` notices, ColabDesign / `omm-relax` Beer-ware notices, cuEquivariance notices, and installed dependency notices. PyRosetta native-use authorization does not grant redistribution rights.
 
 The catalog specifies CPU/disk minima; finite single-GPU examples run well with
 8 CPUs/32 GiB RAM and held-out diagnostics with 24 CPUs/50 GiB RAM. GPU memory requirements depend on target length, binder length, and worker concurrency (`--workers-per-gpu`).
@@ -51,8 +51,8 @@ Set `DESIGN_COMMAND_ID` to the returned ID. For linear peptides, stage the match
 
 Key native CLI controls:
 
-- **Scoring:** `--backend {tmol,openmm,pyrosetta}` (`--no-pyrosetta` selects `openmm`).
-- **AF2 trajectory caching:** `--trajectory-cache` / `--no-trajectory-cache` reuses compiled AF2 graphs across designs of the same length, tuned by `--attempts-per-length N` (default `5`) and `--accepted-per-length N` (default `1`).
+- **Scoring & relaxation:** `--backend {tmol,openmm,pyrosetta}` (`--no-pyrosetta` selects `openmm`), plus opt-in `--trajectory-relax-backend omm-cuda` for precompiled multi-arch GPU AMBER trajectory relaxation alongside `tmol` MPNN scoring.
+- **AF2 trajectory caching & CUDA fast kernels:** `--trajectory-cache` (default on in v2.2.0) / `--no-trajectory-cache` reuses compiled AF2 graphs across designs of the same length, tuned by `--attempts-per-length N` (default `5`) and `--accepted-per-length N` (default `1`). NVIDIA cuEquivariance `0.14.0` fast kernels (`cueq_tri_attn`, `tri_mul`, `fast_opm`, `val_scan`) are enabled automatically on Ampere+ GPUs (disable with `--no-fast-kernels`).
 - **Budget, seed & ranking:** `--max-attempts N` caps total attempts; `--seed N` sets an explicit deterministic base seed; `--rank-by {i_pTM,ipSAE}` selects `Average_i_pTM` (default) or `Average_ipSAE` without changing acceptance filters.
 - **BindCraft2-style multi-GPU coordination:** `--auto-multi-gpu` / `--no-auto-multi-gpu`, `--gpu-ids 0,1,...`, `--design-workers N`, `--workers-per-gpu N`, `--max-workers-per-gpu N`, and `--worker-launch-stagger SEC`. One coordinator spawns per-GPU workers, serializes CSV writes with POSIX `flock`, and owns final ranking and `.campaign_state.json`.
 - **Finalize only:** `--finalize-only` reruns single-owner final ranking and `.campaign_state.json` generation over existing outputs without launching new trajectories.
