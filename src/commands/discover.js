@@ -15,11 +15,11 @@ const MANAGED_CATALOG = Object.freeze([
   {
     id: 'bindcraft2',
     display_name: 'BindCraft2',
-    recommended_for: 'Default for de novo miniproteins, linear/cyclic peptides, multi-target selectivity, and scaffold redesign.',
+    recommended_for: 'Default for de novo miniproteins, linear/cyclic peptides, multi-target selectivity, and scaffold redesign (powered by TurboCraft2).',
     constraints: 'Protein/peptide targets (PDB/mmCIF/FASTA); hotspots, coldspots, multi-target.',
     modalities: ['miniprotein', 'peptide', 'cyclic-peptide', 'protein-binder', 'scaffold', 'multi-target', 'nanobody', 'antibody'],
     tasks: ['binder-design', 'antibodies'],
-    keywords: ['bindcraft', 'bindcraft2', 'de novo', 'binder', 'miniprotein', 'peptide', 'cyclic', 'hotspot', 'coldspot', 'multi-target', 'selectivity', 'scaffold', 'protein'],
+    keywords: ['bindcraft', 'bindcraft2', 'turbocraft', 'turbocraft2', 'de novo', 'binder', 'miniprotein', 'peptide', 'cyclic', 'hotspot', 'coldspot', 'multi-target', 'selectivity', 'scaffold', 'protein'],
   },
   {
     id: 'boltzgen',
@@ -64,7 +64,7 @@ const OFFLINE_FORGE_TOOLS = Object.freeze([
   { tool: 'protenix-models', tier: 'recommended', summary: 'Multi-checkpoint AF3-class structure predictor for proteins, ligands, DNA/RNA, templates, and constraints.', gpu: true, min_vram_gib: 48, modalities: ['protein', 'antibody', 'vhh', 'peptide', 'ligand', 'nucleic-acid', 'small-molecule'], tasks: ['molecular-prediction', 'validation-search'] },
   { tool: 'rfd4-antibody', tier: 'recommended', summary: 'Framework-conditioned VHH joint sequence and structure diffusion generator for nanobody binders.', gpu: true, min_vram_gib: 24, modalities: ['nanobody', 'vhh', 'antibody'], tasks: ['antibodies', 'binder-design'] },
   { tool: 'rfd4', tier: 'recommended', summary: 'Joint sequence and all-atom structure diffusion generator for proteins, binders, motifs, ligands, and DNA.', gpu: true, min_vram_gib: 24, modalities: ['protein', 'antibody', 'vhh', 'ligand', 'nucleic-acid', 'small-molecule', 'motif-scaffold'], tasks: ['binder-design'] },
-  { tool: 'bindcraft2', tier: 'recommended', summary: 'AF2-guided binder design with SolubleMPNN redesign across proteins, peptides, and VHH/scFv antibodies.', gpu: true, min_vram_gib: 24, modalities: ['protein', 'miniprotein', 'peptide', 'cyclic-peptide', 'nanobody', 'vhh', 'antibody'], tasks: ['binder-design', 'antibodies'] },
+  { tool: 'bindcraft2', tier: 'recommended', summary: 'AF2-guided binder design (TurboCraft2) with SolubleMPNN redesign across proteins, peptides, and VHH/scFv antibodies.', gpu: true, min_vram_gib: 24, modalities: ['protein', 'miniprotein', 'peptide', 'cyclic-peptide', 'nanobody', 'vhh', 'antibody'], tasks: ['binder-design', 'antibodies'] },
   { tool: 'boltzgen', tier: 'recommended', summary: 'All-atom diffusion design for protein, peptide, nanobody/antibody, and small-molecule binders.', gpu: true, min_vram_gib: 24, modalities: ['protein', 'nanobody', 'vhh', 'antibody', 'peptide', 'cyclic-peptide', 'ligand', 'small-molecule'], tasks: ['binder-design', 'antibodies'] },
   { tool: 'proteinmpnn', tier: 'recommended', summary: 'Standard fixed-backbone protein sequence design and log-likelihood scoring.', gpu: true, min_vram_gib: 8, modalities: ['protein', 'miniprotein', 'peptide'], tasks: ['sequence-optimization'] },
   { tool: 'solublempnn', tier: 'recommended', summary: 'Soluble-protein-biased fixed-backbone sequence design to improve expression and solubility.', gpu: true, min_vram_gib: 8, modalities: ['protein', 'miniprotein', 'peptide'], tasks: ['sequence-optimization'] },
@@ -93,7 +93,7 @@ const FORGE_ONLY_TASKS = new Set(['molecular-prediction', 'sequence-optimization
 const FORGE_CONTROL_RE = /\bforge\b/i;
 const FORGE_LIFECYCLE_RE = /\b(session|sessions|workspace|scratch|limit|cancel|pack|archive|hygiene|sync|finish|close|hydrate|resume|files|inputs|commands|watch|logs|catalog|tools)\b/i;
 const FORGE_ONLY_RE = /\b(fold|refold|predict|prediction|structure prediction|dock|docking|affinity|ic50|pic50|mpnn|abmpnn|inverse fold|sequence design|sequence optimization|stability|ddg|thermostability|ipsae|scoring|score|qc|humanness|humanize|humanization|numbering|imgt|kabat|chothia|developability|foldseek|msa|mmseqs|search|cluster|custom|pipeline|multi-stage|rfd3|rfd4|rfdiffusion|rfantibody|boltz2|boltz-2|protenix|chai|af2|alphafold|esmfold|esm-c|mol1|mol-1|immunebuilder|fampnn|caliby|spurs|motif|enzyme|dna|rna|nucleic)\b/i;
-const MANAGED_FRIENDLY_RE = /\b(binder|miniprotein|peptide|cyclic|nanobody|nanobodies|vhh|antibody|de novo|design|campaign|bindcraft|boltzgen|pxdesign)\b/i;
+const MANAGED_FRIENDLY_RE = /\b(binder|miniprotein|peptide|cyclic|nanobody|nanobodies|vhh|antibody|de novo|design|campaign|bindcraft|turbocraft2?|boltzgen|pxdesign)\b/i;
 const VHH_NANOBODY_RE = /\b(nanobody|nanobodies|vhh|single[- ]domain antibody)\b/i;
 const ANTIBODY_RE = /\b(nanobody|nanobodies|vhh|antibod(?:y|ies)|cdr(?:[- ]?[hl]\d)?s?|fab|scfv|ig)\b/i;
 

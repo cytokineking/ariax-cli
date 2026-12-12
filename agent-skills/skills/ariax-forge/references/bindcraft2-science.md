@@ -1,6 +1,6 @@
 # BindCraft2 native scientific configuration
 
-Forge selects BindCraft2 v1.0.4 at source `d502f19a187a1bc8c05e833ca9cbab7bc1934fe7`. Use this reference when choosing native targets, modalities, budgets and result checks. Discover the guide and examples with `ariax skills forge --tool bindcraft2 --json`; `data.Record effective settings and selected models with each run.
+Forge selects BindCraft2 via Ariax's CUDA-accelerated TurboCraft2 v1.0.2 fork (derived from BindCraft2 v1.0.4) at source `742d4548b4b396cd813751098fe32d56ee5736d8`. Use this reference when choosing native targets, modalities, budgets and result checks. Discover the guide and examples with `ariax skills forge --tool bindcraft2 --json`. Record effective settings, `fast_kernels` mode, and selected models with each run.
 
 The [managed BindCraft2 skill](../../ariax-bindcraft2/SKILL.md) explains useful scientific choices, but its `protocol_config`, upload bundle limits, project status and candidate APIs belong to managed jobs. Forge executes a native settings file with `bindcraft design /inputs/run/settings.json`. Do not send managed job JSON to that executable or infer native defaults from hosted ones.
 
@@ -37,7 +37,7 @@ For a deliberately fixed-framework VHH, the native `modality: "VHH"` can use a c
 
 ## Effective settings and budgets
 
-Native defaults come from `/opt/bindcraft2/settings/core/default.json`, then selected core/modality/property/target presets, campaign JSON and command-line overrides. Nested dictionaries merge by key and lists replace earlier lists. A named property set to false does not erase an explicit loss/filter elsewhere. Save resolved `campaign_metadata.json` and inspect per-trajectory `autotuned` values when comparing candidates. No per-command asset inspection is needed; Forge prepares the shared model mount before tool readiness.
+Native defaults come from `/opt/bindcraft2/settings/core/default.json`, then selected core/modality/property/target presets, campaign JSON and command-line overrides. Nested dictionaries merge by key and lists replace earlier lists. A named property set to false does not erase an explicit loss/filter elsewhere. `fast_kernels` defaults to `true` on CUDA GPUs (activating cuEquivariance triangle attention and fused Pallas Triton LayerNorm); set `"fast_kernels": false` in native Forge settings when comparing against stock XLA kernels. Save resolved `campaign_metadata.json` and inspect per-trajectory `autotuned` values when comparing candidates. No per-command asset inspection is needed; Forge prepares the shared model mount before tool readiness.
 
 `number_of_final_designs` is the accepted goal; `max_trajectories` limits attempts. `sequence_candidates` controls MPNN proposals, `kept_sequences` retained proposals, and `enough_passing_sequences` can stop validation after enough pass. Refold rows can therefore outnumber trajectory rows. Stage confidence gates screen/refine/anneal/harden/mutate/final precede final candidate filters. The short example budgets and cleared filters illustrate pipeline execution; select scientific acceptance criteria before a design run.
 
@@ -62,4 +62,4 @@ Multi-target metric cells contain semicolon-separated values aligned with `targe
 
 Compare structure sequence, target/binder roles and residue register to the reported candidate before exporting. Review the [shared interpretation guide](../../../core/interpretation.md) for interface context and comparisons. A ranked binder remains an experimental candidate.
 
-Sources: native [settings reference](https://github.com/PacesaLab/BindCraft2/blob/d502f19a187a1bc8c05e833ca9cbab7bc1934fe7/docs/source/reference.md), [output semantics](https://github.com/PacesaLab/BindCraft2/blob/d502f19a187a1bc8c05e833ca9cbab7bc1934fe7/docs/source/outputs.md), and [native CLI](https://github.com/PacesaLab/BindCraft2/blob/d502f19a187a1bc8c05e833ca9cbab7bc1934fe7/bindcraft/cli.py). The source links identify the selected v1.0.4 implementation.
+Sources: native [settings reference](https://github.com/cytokineking/TurboCraft2/blob/742d4548b4b396cd813751098fe32d56ee5736d8/docs/source/reference.md), [output semantics](https://github.com/cytokineking/TurboCraft2/blob/742d4548b4b396cd813751098fe32d56ee5736d8/docs/source/outputs.md), and [native CLI](https://github.com/cytokineking/TurboCraft2/blob/742d4548b4b396cd813751098fe32d56ee5736d8/bindcraft/cli.py). The source links identify Ariax's selected TurboCraft2 v1.0.2 fork derived from upstream BindCraft2 v1.0.4.

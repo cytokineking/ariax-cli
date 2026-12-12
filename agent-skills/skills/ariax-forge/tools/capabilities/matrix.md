@@ -12,7 +12,7 @@ Default starting points for common Forge tasks (`tier: recommended`):
 
 | Task | Tool or family | Use for | Guide |
 | --- | --- | --- | --- |
-| Design | `bindcraft2` | AF2-guided design across protein, peptide, cyclic peptide, VHH, scFv, Fab, ARP, and multi-target objectives | [BindCraft2](../bindcraft2.md) |
+| Design | `bindcraft2` | AF2-guided design (TurboCraft2) across protein, peptide, cyclic peptide, VHH, scFv, Fab, ARP, and multi-target objectives | [BindCraft2](../bindcraft2.md) |
 | Design | `boltzgen` | All-atom diffusion binder, cyclic peptide, small-molecule, and scaffold-conditioned VHH design | [BoltzGen](../boltzgen.md) |
 | Design | `rfd4` | RFdiffusion4 all-atom joint sequence and structure design (binders, motifs, ligands) | [RFd4](../rfd4.md) |
 | Antibodies | `rfd4-antibody` | Native RFd4 antibody checkpoint for VHH joint sequence and structure generation | [RFd4 antibody](../rfd4-antibody.md) |

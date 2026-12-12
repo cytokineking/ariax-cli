@@ -5,7 +5,7 @@ description: Configure and interpret hosted Ariax BindCraft2 campaigns for prote
 
 # Ariax BindCraft2
 
-Default hosted AF2-optimization + ProteinMPNN + refolding/filtering protocol ([engine choice](../../core/engine-choice.md); native Forge runtime is separate: [Forge BindCraft2](../ariax-forge/tools/bindcraft2.md)). Start from `ariax schema bindcraft2 --example [TYPE]` and check `ariax schema bindcraft2 --json` for live `native_capabilities`.
+Default hosted AF2-optimization + ProteinMPNN + refolding/filtering protocol, powered by Ariax's CUDA-accelerated [TurboCraft2](https://github.com/cytokineking/TurboCraft2) fork (derived from BindCraft2 v1.0.4; [engine choice](../../core/engine-choice.md); native Forge runtime is separate: [Forge BindCraft2](../ariax-forge/tools/bindcraft2.md)). Managed campaigns always run with `fast_kernels` enabled (omitted from managed `protocol_config`). Start from `ariax schema bindcraft2 --example [TYPE]` and check `ariax schema bindcraft2 --json` for live `native_capabilities` (including `engine_version`, `engine_implementation`, and `vram_planner`).
 
 ## Modalities & input bundle nuances
 

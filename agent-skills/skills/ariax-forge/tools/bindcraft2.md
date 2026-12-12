@@ -1,6 +1,6 @@
 # Forge BindCraft2 binder design
 
-Use BindCraft2 in Forge for native binder design with explicit target, scaffold, optimization and filtering settings. The [managed BindCraft2 protocol](../../ariax-bindcraft2/SKILL.md) has its own schema and project lifecycle; its job JSON is not a native settings file. Inspect the live tool with `ariax skills forge --tool bindcraft2 --json`. This guide describes the v1.0.4 workflow.
+Use BindCraft2 in Forge for native binder design with explicit target, scaffold, optimization and filtering settings. The [managed BindCraft2 protocol](../../ariax-bindcraft2/SKILL.md) has its own schema and project lifecycle; its job JSON is not a native settings file. Inspect the live tool with `ariax skills forge --tool bindcraft2 --json`. Forge runs Ariax's CUDA-accelerated [TurboCraft2](https://github.com/cytokineking/TurboCraft2) v1.0.2 fork (derived from BindCraft2 v1.0.4); `fast_kernels` defaults to `true` (cuEquivariance triangle attention + fused Pallas Triton LayerNorm) and can be set to `false` in native settings for stock XLA comparison.
 
 For target preparation, modalities, model selection and metric units, read [native scientific configuration and interpretation](../references/bindcraft2-science.md) with `ariax skills forge --reference bindcraft2-science --read --json`. The [shared interpretation guide](../../../core/interpretation.md) covers structure stages and fair comparisons.
 
@@ -25,7 +25,7 @@ The alternative campaign settings (`campaign-settings.json`) restore native conf
 
 ## Run and recover commands
 
-`bindcraft` is on PATH. Run the staged settings through the ready GPU tool:
+`bindcraft` (and `turbocraft2`) are on PATH. Run the staged settings through the ready GPU tool:
 
 ```sh
 ariax forge run "$SESSION" --tool bindcraft2 --wait-ready --wait --wait-timeout 3600 --timeout-seconds 3600 --json -- bindcraft design /inputs/bindcraft2/settings.json

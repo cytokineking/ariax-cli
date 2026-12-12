@@ -16,6 +16,7 @@ const PROTOCOLS = Object.freeze({
   'bindcraft-v1.5': 'ariax-bindcraft',
   bindcraft: 'ariax-bindcraft',
   bindcraft2: 'ariax-bindcraft2',
+  turbocraft2: 'ariax-bindcraft2',
   boltzgen: 'ariax-boltzgen',
   pxdesign: 'ariax-pxdesign',
   'esmfold2-pipeline': 'ariax-esmfold2-pipeline',
@@ -67,6 +68,7 @@ export const FORGE_ALIASES = Object.freeze({
   'mmseqs2-uniref90': 'tools/mmseqs2.md',
   igmpnn: 'tools/igdesign.md',
   'soluble-caliby': 'tools/caliby.md',
+  turbocraft2: 'tools/bindcraft2.md',
   adaptyv: 'references/adaptyv-ordering.md',
 });
 
@@ -103,6 +105,7 @@ const EXAMPLE_ALIASES = Object.freeze({
   'mmseqs2-uniref90': 'mmseqs2',
   igmpnn: 'igdesign',
   'soluble-caliby': 'caliby',
+  turbocraft2: 'bindcraft2',
 });
 
 function listDirSafe(dir) {
