@@ -1,8 +1,8 @@
 # Ariax CLI
 
-Command-line interface for [Ariax Bio](https://www.ariax.bio) to prepare structure inputs, run managed protein-design campaigns or Forge GPU sessions, monitor progress, and download results (`Node.js >= 20`, zero runtime npm deps).
+CLI for [Ariax Bio](https://www.ariax.bio) to prepare structure inputs, run managed protein-design campaigns or Forge GPU sessions, monitor runs, and download results (`Node.js >= 20`, zero runtime npm deps).
 
-[Website](https://www.ariax.bio) · [Docs](https://www.ariax.bio/docs) · [API keys](https://www.ariax.bio/settings/api-keys) · [Pricing](https://www.ariax.bio/pricing) · [Support](https://www.ariax.bio/contact)
+[Website](https://www.ariax.bio) · [Ariax Forge](https://www.ariax.bio/forge) · [Agent Quickstart](https://www.ariax.bio/docs/agent-api-cli) · [Docs](https://www.ariax.bio/docs) · [API keys](https://www.ariax.bio/settings/api-keys) · [Pricing](https://www.ariax.bio/pricing) · [Support](https://www.ariax.bio/contact)
 
 ## Workflows
 
@@ -17,7 +17,7 @@ Command-line interface for [Ariax Bio](https://www.ariax.bio) to prepare structu
 
 ## Install & upgrade
 
-Requires [Node.js 20+](https://nodejs.org/). Install the latest GitHub build or the stable npm release:
+Requires [Node.js 20+](https://nodejs.org/). Install from GitHub or npm:
 
 ```sh
 # Latest GitHub main build
@@ -27,14 +27,14 @@ curl -fsSL https://raw.githubusercontent.com/cytokineking/ariax-cli/main/install
 npm install --global ariax-cli@latest
 ```
 
-Check version/channel and update or switch channels without losing credentials:
+Check version/channel or upgrade without losing credentials:
 
 ```sh
 ariax --version
 ariax upgrade --check
-ariax upgrade                       # Update on current channel
-ariax upgrade --channel npm         # Switch to stable npm release
-ariax upgrade --channel github      # Switch to latest GitHub main
+ariax upgrade                  # Update on current channel
+ariax upgrade --channel npm    # Switch to npm release
+ariax upgrade --channel github # Switch to GitHub main
 ```
 
 Set `NO_UPDATE_NOTIFIER=1` to disable daily update notices in CI.
@@ -44,9 +44,9 @@ Set `NO_UPDATE_NOTIFIER=1` to disable daily update notices in CI.
 Create a key at [ariax.bio/settings/api-keys](https://www.ariax.bio/settings/api-keys), then connect:
 
 ```sh
-ariax login                         # Hidden prompt; saves to OS keychain
-ariax me                            # Verify active account and balance
-ariax logout                        # Remove local saved credential (does not revoke key)
+ariax login   # Hidden prompt; saves to OS keychain
+ariax me      # Verify active account and balance
+ariax logout  # Remove local credential (does not revoke key)
 ```
 
 For CI/automation, inject `ARIAX_API_KEY` (overrides saved login) or pass stdin via `ariax login --with-token`. `--api-key` is intentionally omitted to avoid shell-history leaks.
